@@ -127,7 +127,7 @@ function nameField() {
 
 // ───────── Các màn hình ─────────
 SCREENS.home = () => [
-  h('div.brand', h('h1', { tabIndex: -1 }, 'Chiếu bài Ma Thuật'), h('p', 'Bốn người chơi, 3 người thua, 1 người hòa')),
+  h('h1.brand', { tabIndex: -1 }, h('img', { src: '/logo.webp', width: 1200, height: 925, alt: 'Chiếu bài Ma Thuật. Bốn người chơi, 3 người thua, 1 người hòa', draggable: false })),
   h('nav.menu',
     h('button', { onclick: () => show('single') }, 'Chơi đơn'),
     h('button', { onclick: () => { net.connect(); show('online'); } }, 'Chơi mạng'),
