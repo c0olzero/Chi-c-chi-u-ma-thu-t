@@ -182,6 +182,31 @@ test('Tá lả: xoay phỏm', () => {
   for (const key of ['0,1,2', '', {}, 5]) assert.throws(() => TA.taLa.apply(start(), 0, { type: 'ha', key }), /cách này/);
 });
 
+test('Tá lả: cây chốt hạ là lá khép vòng ba', () => {
+  const piles = (...n) => n.map(k => Array(k).fill(0));
+  // Ghế 3 đi đầu nên đã đánh ba lá: ghế 0 và 1 chưa phải cây chốt, ghế 2 mới là người chốt
+  assert.ok(!TA.isChot(piles(2, 2, 2, 3), 0));
+  assert.ok(!TA.isChot(piles(3, 2, 2, 3), 1));
+  assert.ok(TA.isChot(piles(3, 3, 2, 3), 2));
+  const rng = seeded(3);
+  let chot = 0, moved = 0;
+  for (let r = 0; r < 300; r++) {
+    const s = TA.taLa.create(4, { rng, opts: {}, prev: null });
+    while (!s.over) {
+      const seat = s.turn, hit = s.phase === 'discard' && TA.isChot(s.discards, seat);
+      if (hit) assert.equal(s.laid.length, 0);
+      TA.taLa.apply(s, seat, TA.taLa.bot(TA.taLa.view(s, seat)));
+      if (!hit || s.over) continue;
+      chot++;
+      const next = s.turn;
+      TA.taLa.apply(s, next, TA.taLa.bot(TA.taLa.view(s, next)));
+      if (s.phase === 'ha') assert.equal(next, (seat + 1) % 4); else moved++; // bị ăn thì vòng kéo dài, chưa ai hạ
+    }
+    if (!s.result.title.startsWith('ù')) assert.ok(chot > 0);
+  }
+  assert.ok(chot > 200 && moved > 0);
+});
+
 test('Tá lả 4 người: nọc vừa hết sau 4 vòng dù có ăn bài', () => {
   const rng = seeded(11);
   let eaten = 0;

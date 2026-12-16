@@ -106,10 +106,10 @@ const taLa = {
     if (v.phase === 'ha') return 'Hãy hạ phỏm trước khi đánh lá cuối';
     return TA.discardError(v.hand, v.eaten[v.seat], c) || { type: 'discard', card: c };
   },
-  /** Cây chốt hạ: lá rác thứ ba, lá cuối cùng đánh ra trước khi hạ phỏm. */
+  /** Nhắc khi sắp đánh cây chốt hạ. */
   warn(t) {
     const { v } = t, next = (v.seat + 1) % v.n;
-    if (v.turn !== v.seat || v.phase !== 'discard' || v.canU || v.laid.includes(v.seat) || v.discards[v.seat].length !== 2) return null;
+    if (v.turn !== v.seat || v.phase !== 'discard' || v.canU || !TA.isChot(v.discards, v.seat)) return null;
     const name = t.name(next);
     return { title: 'CÂY CHỐT HẠ', text: v.n > 2 && v.eaten[next].length === 2 ? `${name} đã ăn 2 lá của bạn. Ăn thêm lá này rồi ù là bạn đền cả làng!` : `Đánh cẩn thận, đừng để ${name} ăn lá này!` };
   },

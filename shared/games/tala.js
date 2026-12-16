@@ -125,6 +125,11 @@ export function fromDeal(hands, deck, start, opts = {}) {
   return s;
 }
 
+/**
+ * Cây chốt hạ: lá khép lại vòng ba, ngay trước khi người đầu tiên hạ phỏm. Cả làng đã đủ ba lá rác, chỉ người này còn thiếu một.
+ * Có người ăn thì lá rác được chuyển bù, nên cây chốt tự sang tay người khác.
+ */
+export const isChot = (discards, seat) => discards.every((d, i) => d.length === (i === seat ? 2 : 3));
 const finalTurn = (s, i) => s.discards[i].length === 3;
 const canU = (s, i) => {
   if (s.laid.includes(i)) return false;
