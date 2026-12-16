@@ -36,7 +36,7 @@ export function fromDeal(hands, deck, { opts = {}, rng = Math.random, prev } = {
       hands[prev.loser] = hands[prev.loser].filter(c => c !== gift);
       hands[prev.winner].push(gift);
       hands[prev.loser].push(deck.pop());
-      pushEvent(s, 'info', prev.loser, 'Cúng chủ ' + label(gift));
+      pushEvent(s, 'info', prev.loser, 'Cúng chủ ' + label(gift), { to: prev.winner });
     }
   }
   const white = hands.findIndex(h => h.filter(c => suit(c) === s.trumpSuit).length >= HAND);
@@ -68,7 +68,7 @@ const unstoppable = (s, c) => suit(c) === s.trumpSuit && (rank(c) === 1 || (rank
 function markOut(s, i) {
   if (active(s, i) && !s.hands[i].length && !s.deck.length) {
     s.finished.push(i);
-    pushEvent(s, 'out', i, s.finished.length === 1 ? 'Về nhất!' : 'Hết bài!');
+    pushEvent(s, 'out', i, s.finished.length === 1 ? 'Về nhất!' : 'Hết bài!', { place: s.finished.length });
   }
 }
 const remaining = s => s.hands.map((_, i) => i).filter(i => active(s, i));
@@ -87,7 +87,8 @@ function nextThrower(s) {
 
 function endBout(s, taken) {
   const cards = s.table.flatMap(x => (x.d == null ? [x.a] : [x.a, x.d]));
-  if (taken) s.hands[s.defender].push(...cards); else s.discard.push(...cards);
+  if (taken) s.hands[s.defender].push(...cards);
+  else { s.discard.push(...cards); pushEvent(s, 'held', s.defender, '', { by: s.main, count: s.table.length }); }
   s.table = [];
   const order = [s.attacker];
   order.push(s.defender);
@@ -127,7 +128,7 @@ function apply(s, seat, a) {
   }
   if (s.phase === 'defend') {
     if (a?.type === 'take') {
-      pushEvent(s, 'take', seat, 'Ôm bài');
+      pushEvent(s, 'take', seat, 'Ôm bài', { by: s.main, count: s.table.flatMap(x => (x.d == null ? [x.a] : [x.a, x.d])).length });
       return endBout(s, true);
     }
     if (a?.type !== 'defend') fail('Bạn phải đỡ hoặc ôm bài.');
@@ -138,7 +139,7 @@ function apply(s, seat, a) {
     open.d = a.card;
     s.hands[seat] = hand.filter(c => c !== a.card);
     s.passed.clear();
-    pushEvent(s, 'play', seat, '');
+    pushEvent(s, 'play', seat, '', { trump: suit(a.card) === s.trumpSuit });
     if (!s.hands[seat].length) return endBout(s, false);
     if (!nextThrower(s)) endBout(s, false);
     return;
@@ -156,7 +157,7 @@ function apply(s, seat, a) {
   if (s.table.length && !tableRanks(s.table).has(rank(a.card))) fail('Chỉ được tấn thêm lá cùng số với bài trên bàn.');
   s.table.push({ a: a.card, d: null, by: seat });
   s.hands[seat] = hand.filter(c => c !== a.card);
-  pushEvent(s, 'play', seat, s.table.length > 1 ? 'Tấn thêm' : 'Tấn!');
+  pushEvent(s, 'play', seat, s.table.length > 1 ? 'Tấn thêm' : 'Tấn!', { to: s.defender, count: s.table.length, trump: suit(a.card) === s.trumpSuit, hot: unstoppable(s, a.card) });
   markOut(s, seat);
   if (remaining(s).length <= 1) return finish(s);
   s.phase = 'defend';

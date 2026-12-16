@@ -28,7 +28,7 @@ class Net extends EventTarget {
     this.want = true;
     this.setStatus('connecting');
     const ws = (this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`));
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', token: this.token, name: settings.name }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', token: this.token, name: settings.name, avatar: settings.avatar }));
     ws.onmessage = e => this.receive(JSON.parse(e.data));
     ws.onclose = e => {
       if (this.ws !== ws) return;
@@ -72,6 +72,7 @@ class Net extends EventTarget {
         break;
       }
       case 'state': this.emit('state', m.view); break;
+      case 'emote': this.emit('emote', m); break;
       case 'error': this.emit('error', m.msg); break;
     }
   }

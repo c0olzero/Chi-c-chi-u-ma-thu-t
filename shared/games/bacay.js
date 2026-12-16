@@ -38,7 +38,7 @@ function apply(s, seat, a) {
     if (s.phase !== 'bet' || seat === s.banker || s.bets[seat]) fail('Không thể đặt lúc này.');
     if (!Number.isInteger(a.amount) || a.amount < 1 || a.amount > 5) fail('Chỉ được đặt từ 1 đến 5 điểm.');
     s.bets[seat] = a.amount;
-    pushEvent(s, 'bet', seat, `Đặt ${a.amount}`);
+    pushEvent(s, 'bet', seat, `Đặt ${a.amount}`, { amount: a.amount });
     if (s.bets.every((b, i) => b || i === s.banker)) s.phase = 'open';
     return;
   }
@@ -46,7 +46,8 @@ function apply(s, seat, a) {
   if (s.phase !== 'open') fail('Chờ mọi người đặt điểm đã.');
   if (s.opened[seat]) fail('Bạn đã mở bài rồi.');
   s.opened[seat] = true;
-  pushEvent(s, 'open', seat, score(s.hands[seat], s.kieu).text);
+  const sc = score(s.hands[seat], s.kieu);
+  pushEvent(s, 'open', seat, sc.text, { points: sc.points ?? sc.value }); // ba tiên = 1000
   if (s.opened.every(Boolean)) finish(s);
 }
 

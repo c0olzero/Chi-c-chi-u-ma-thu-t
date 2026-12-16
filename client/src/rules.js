@@ -194,8 +194,16 @@ export const GENERAL = `
 <li>Nhấn giữ nút <b>Giữ để xem</b> hoặc phím cách để lật bài lên; thả ra là úp lại ngay.</li>
 <li>Khi đang che, bạn vẫn chọn và đánh bài được. Giữ phím cách bằng tay này, bấm chuột bằng tay kia.</li>
 </ul>
+<h3>Ngồi vào bàn</h3>
+<ul>
+<li>Bấm nút hình người ở góc trên, phím <kbd>V</kbd>, hoặc chọn <b>Góc nhìn</b> trong Tuỳ chọn để ngồi vào bàn và thấy mọi người. Bấm lần nữa để nhìn từ trên xuống.</li>
+<li>Kéo màn hình sang trái hoặc phải để ngoảnh nhìn hai bên; thả ra là nhìn thẳng lại.</li>
+<li>Giữ nút khuôn mặt của bạn rồi kéo tới một cảm xúc và thả. Cũng có thể bấm để mở vòng, rồi bấm vào cảm xúc.</li>
+<li>Nhân vật tự tỏ cảm xúc theo ván bài: bị chặt heo thì sốc, thua thì giận. Đổi ngoại hình ở Tuỳ chọn, mục <b>Nhân vật</b>.</li>
+</ul>
 <h3>Phím tắt</h3>
 <table><tbody>
+<tr><td><kbd>V</kbd></td><td>Ngồi vào bàn hoặc nhìn từ trên</td></tr>
 <tr><td><kbd>Phím cách</kbd> (giữ)</td><td>Xem bài khi đang che</td></tr>
 <tr><td><kbd>C</kbd></td><td>Bật hoặc tắt che bài</td></tr>
 <tr><td><kbd>Enter</kbd></td><td>Đánh, đỡ, tấn, xong</td></tr>

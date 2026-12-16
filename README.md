@@ -26,6 +26,10 @@ Cần [Node.js](https://nodejs.org) 20 trở lên.
 | `client/src/stage.js` | Sân khấu 3D |
 | `client/src/games/` | Cách bày bài và nút bấm của từng trò |
 | `client/src/art/` | Mặt bài, lưng bài, mặt bàn |
+| `shared/avatar.js` | Các phần của nhân vật, ngoại hình ngẫu nhiên, danh sách cảm xúc |
+| `shared/reactions.js` | Chuyện gì trên bàn thì ai làm mặt gì |
+| `client/src/avatar/` | Dựng nhân vật 3D: mặt, tóc, thân, chỗ ngồi quanh bàn |
+| `client/src/wheel.js` | Vòng cảm xúc |
 
 ### Đổi biểu tượng trò chơi
 
@@ -41,6 +45,11 @@ Mở `client/src/art/cards.js`, thêm một mục vào `FACES` (mặt bài) ho�
 ```
 
 Ảnh nên có tỉ lệ 512×716. Mặt bàn thêm tương tự ở `client/src/art/tables.js`.
+
+### Nhân vật và cảm xúc
+
+- Thêm kiểu tóc: thêm một mục vào `PARTS` trong `shared/avatar.js` và một hàm cùng tên vào `STYLES` trong `client/src/avatar/hair.js`. Kính, mũ, áo tương tự, vẽ trong `client/src/avatar/model.js`.
+- Đổi phản ứng tự động: sửa `shared/reactions.js`. Mỗi hàm nhận một sự kiện của ván bài và trả về ai, cảm xúc nào, sau bao lâu. Chỉ dùng thông tin cả bàn đều thấy.
 
 ### Thêm trò chơi
 

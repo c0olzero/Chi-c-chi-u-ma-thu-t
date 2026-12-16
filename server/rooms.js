@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Table, BOT_NAMES } from '../shared/table.js';
 import { getGame, cleanOptions } from '../shared/games/index.js';
 import { RuleError, fail } from '../shared/cards.js';
+import { cleanAvatar } from '../shared/avatar.js';
 
 const MAX_ROOMS = 200;
 const NEXT_ROUND_MS = 25_000;
@@ -15,6 +16,7 @@ class Client {
     this.token = token;
     this.id = randomUUID().slice(0, 8);
     this.name = 'Khách';
+    this.avatar = cleanAvatar();
     this.ws = null;
     this.room = null;
   }
@@ -82,7 +84,7 @@ class Room {
   lineup() {
     const prev = this.table?.players.map(p => p.id) ?? [];
     const at = c => { const i = prev.indexOf(c.id); return i < 0 ? 99 : i; };
-    const people = this.members.filter(c => c.ws).sort((a, b) => at(a) - at(b)).map(c => ({ id: c.id, name: c.name, bot: false, away: false }));
+    const people = this.members.filter(c => c.ws).sort((a, b) => at(a) - at(b)).map(c => ({ id: c.id, name: c.name, avatar: c.avatar, bot: false, away: false }));
     const target = this.bots ? this.max : Math.max(people.length, this.game.minPlayers);
     for (let i = 0; people.length < target; i++) people.push({ id: 'bot' + i, name: BOT_NAMES[i], bot: true });
     return people;
@@ -92,7 +94,7 @@ class Room {
     clearTimeout(this.nextTimer);
     this.nextTimer = null;
     if (!this.table) {
-      this.table = new Table({ gameId: this.game.id, options: this.options, players: this.lineup(), timed: true, onChange: () => this.onTable() });
+      this.table = new Table({ gameId: this.game.id, options: this.options, players: this.lineup(), timed: true, onChange: () => this.onTable(), onEmote: (id, emo) => { for (const c of this.members) c.send({ t: 'emote', id, emo }); } });
       this.table.start();
     } else this.table.start(this.lineup());
     this.sync();
@@ -166,6 +168,7 @@ export class Hub {
     clearTimeout(c.goneTimer);
     c.ws = ws;
     c.name = clean(m.name, 20, 'Khách');
+    c.avatar = cleanAvatar(m.avatar);
     c.send({ t: 'welcome', id: c.id });
     if (c.room) {
       c.room.table?.setAway(c.id, false);
@@ -195,6 +198,11 @@ export class Hub {
       case 'name':
         c.name = clean(m.name, 20, 'Khách');
         return;
+      case 'avatar':
+        c.avatar = cleanAvatar(m.avatar);
+        return room?.table?.setAvatar(c.id, c.avatar);
+      case 'emote':
+        return room?.table?.emote(c.id, m.emo);
       case 'create': {
         if (room) fail('Bạn đang ở trong một xới khác.');
         if (this.rooms.size >= MAX_ROOMS) fail('Máy chủ đã đầy xới, hãy thử lại sau.');

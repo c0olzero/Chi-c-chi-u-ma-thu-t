@@ -238,8 +238,11 @@ function apply(s, seat, a) {
   if (!s.trick && s.mustCard != null && !a.cards.includes(s.mustCard)) fail('Lượt đầu phải có lá nhỏ nhất (3♠).');
   if (s.trick && !beats(k, s.trick, s.variant, s.opts)) fail('Bài này không đè được.');
 
+  // Kèm vào sự kiện những gì cả bàn đều thấy, để nhân vật tỏ cảm xúc
+  const about = { heo: isHeo(k), hang: isHang(k), len: k.cards.length, left: s.hands[seat].length - k.cards.length };
   let text = '', type = 'play';
   if (s.trick && (isHeo(s.trick) || isHang(s.trick)) && (s.variant === 'bac' || isHang(k))) {
+    Object.assign(about, { to: s.trick.seat, chain: !!s.chop, freed: s.chop?.victim ?? null });
     s.chop = { pot: (s.chop?.pot || 0) + comboPenalty(s.trick), victim: s.trick.seat, by: seat };
     text = s.pile.length && s.chop.pot > comboPenalty(s.trick) ? 'Chặt chồng!' : 'Chặt!';
     type = 'chop';
@@ -250,7 +253,7 @@ function apply(s, seat, a) {
   s.mustCard = null;
   s.trick = { ...k, seat };
   s.pile.push({ seat, cards: k.cards });
-  pushEvent(s, type, seat, text);
+  pushEvent(s, type, seat, text, about);
 
   if (!s.hands[seat].length) {
     const bad = s.variant === 'bac' && (k.type === 'tuquy' || k.cards.some(c => tr(c) === HEO));
@@ -259,7 +262,7 @@ function apply(s, seat, a) {
       pushEvent(s, 'bad', seat, 'Về bằng ' + (k.type === 'tuquy' ? 'tứ quý' : 'heo') + ': thua chót!');
     } else {
       s.finished.push(seat);
-      pushEvent(s, 'out', seat, s.finished.length === 1 ? 'Về nhất!' : 'Hết bài!');
+      pushEvent(s, 'out', seat, s.finished.length === 1 ? 'Về nhất!' : 'Hết bài!', { place: s.finished.length });
       if (s.finished.length === 1 && s.variant === 'nam' && s.opts.cong !== false) {
         for (let i = 0; i < s.n; i++) if (!s.played[i]) { s.cong.push(i); pushEvent(s, 'bad', i, 'Cóng!'); }
       }
@@ -277,13 +280,14 @@ function advance(s, from) {
   }
   // Không ai đè: hết vòng
   settleChop(s);
+  const heo = isHeo(s.trick) && inPlay(s, s.trick.seat);
   let lead = s.trick.seat;
   while (!inPlay(s, lead)) lead = (lead + 1) % s.n; // "hưởng sái"
   s.trick = null;
   s.pile = [];
   s.passed.fill(false);
   s.turn = lead;
-  pushEvent(s, 'newtrick', lead, '');
+  pushEvent(s, 'newtrick', lead, '', { heo });
 }
 
 function finish(s, left) {

@@ -116,7 +116,7 @@ function apply(s, seat, a) {
   assertOwned(s.hands[seat], a.cards);
   if (a.cards.length !== 13) fail('Phải xếp đủ 13 lá.');
   s.chi[seat] = splitChi(a.cards);
-  pushEvent(s, 'ready', seat, 'Xếp xong');
+  pushEvent(s, 'ready', seat, 'Xếp xong', { place: s.chi.filter(Boolean).length });
   if (s.chi.every(Boolean)) finish(s);
 }
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Hub } from '../server/rooms.js';
 import { getGame } from '../shared/games/index.js';
+import { cleanAvatar } from '../shared/avatar.js';
 
 const wss = new WebSocketServer({ port: 0 });
 const hub = new Hub();
@@ -66,6 +67,19 @@ test('xới: tạo, liệt kê, vào, chơi, mất kết nối và quay lại', 
   await back.until(l => l.state);
   assert.ok(back.last.state.view.g.seat >= 0);
   assert.ok(!back.last.state.view.players.some(p => p.away));
+
+  // Cảm xúc tới được mọi người; giá trị lạ và bấm dồn dập bị bỏ qua
+  back.send({ t: 'emote', emo: 'hack' });
+  back.send({ t: 'emote', emo: 'laugh' });
+  back.send({ t: 'emote', emo: 'angry' });
+  await on.until(l => l.emote);
+  assert.deepEqual(on.last.emote, { t: 'emote', id: back.last.welcome.id, emo: 'laugh' });
+
+  // Đổi ngoại hình giữa ván: người khác thấy ngay, dữ liệu bậy bị thay bằng mặc định
+  back.send({ t: 'avatar', avatar: { hair: 'bui', skin: 999, hat: '<b>', extra: 1 } });
+  await on.until(l => l.state.view.players.some(p => p.avatar.hair === 'bui'));
+  const worn = on.last.state.view.players.find(p => p.id === back.last.welcome.id).avatar;
+  assert.deepEqual(worn, cleanAvatar({ hair: 'bui' }));
 
   // Người thứ ba vào giữa ván: xem, chờ ván sau, không thấy bài ai
   x.send({ t: 'join', id: r.id });

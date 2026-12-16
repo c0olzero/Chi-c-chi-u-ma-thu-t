@@ -136,7 +136,7 @@ function apply(s, seat, a) {
       s.eaten[seat].push(c);
       s.eatenFrom[seat].push(from);
       s.last = null;
-      pushEvent(s, 'eat', seat, 'Ăn ' + label(c));
+      pushEvent(s, 'eat', seat, 'Ăn ' + label(c), { from, count: s.eaten[seat].length });
     } else if (a?.type === 'draw') {
       if (!s.deck.length) return finish(s);
       s.hands[seat] = [...s.hands[seat], s.deck.pop()];
@@ -175,7 +175,7 @@ function apply(s, seat, a) {
     const m = s.melds[t.includes(a.meld) ? a.meld : t[0]];
     m.cards = sortHand([...m.cards, a.card]);
     s.hands[seat] = without(s.hands[seat], [a.card]);
-    pushEvent(s, 'play', seat, 'Gửi ' + label(a.card));
+    pushEvent(s, 'play', seat, 'Gửi ' + label(a.card), { owner: m.owner });
     if (!s.hands[seat].length) declareU(s, seat, 'ù tròn');
     return;
   }

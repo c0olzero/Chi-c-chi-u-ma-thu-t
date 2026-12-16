@@ -3,12 +3,14 @@
 import * as THREE from 'three';
 import { W as TW, H as TH, R as TR, paintBack, paintFace } from './art/cards.js';
 import { getTable } from './art/tables.js';
+import { Studio } from './avatar/model.js';
 
 export const CW = 1, CH = TH / TW; // kích thước lá bài trong không gian 3D
 export const RX = 9.4, RZ = 6.1; // nửa chiều rộng / sâu của mặt bàn
 const THICK = 0.011;
-const HAND_D = 9; // khoảng cách từ camera tới mặt phẳng bài trên tay
-const FOV = 36;
+const TOP = { handD: 9, fov: 36 }; // khoảng cách từ camera tới mặt phẳng bài trên tay, góc mở ống kính
+// Góc nhìn người chơi: mắt ở sau chỗ ngồi, nhìn xuống giữa bàn; màn hình dọc thì mở rộng ống kính
+const POV = { handD: 4, fov: 42, fovTall: 62, eye: [0, 12.4, 17.6], at: [0, 0, -2.2], turn: 0.95 };
 const ease = t => 1 - (1 - t) ** 3.2;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -60,7 +62,7 @@ export class Stage {
     el.append(rd.domElement);
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#1c100c');
-    this.camera = new THREE.PerspectiveCamera(FOV, 1, 1, 120);
+    this.camera = new THREE.PerspectiveCamera(TOP.fov, 1, 1, 120);
     this.scene.add(new THREE.HemisphereLight('#fffaf2', '#a08a72', 1.35));
     const sun = new THREE.DirectionalLight('#fff3df', 1.75);
     sun.position.set(-8, 19, 5); // chiếu từ phía người chơi để ánh phản chiếu không hắt vào camera
@@ -88,6 +90,10 @@ export class Stage {
     this.homes = []; // vị trí gốc của bài trên tay, theo hệ tọa độ màn hình
     this.handlers = {};
     this.shift = { x: 0, to: 0 };
+    this.look = { x: 0, to: 0 }; // góc ngoảnh sang trái/phải trong góc nhìn người chơi
+    Object.assign(this, TOP);
+    this.actors = null; // Crowd: nhân vật quanh bàn
+    this.studio = new Studio(rd);
     this.pose = { elev: 64, span: 13.6, tz: 0.9 };
     this.poseTo = { ...this.pose };
     this.dirty = true;
@@ -118,7 +124,8 @@ export class Stage {
     const g = (this.table = new THREE.Group());
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.MeshStandardMaterial({ map: this.texture(def.floor(), def.floorRepeat * 2.4), roughness: def.floorRough, color: def.flat ? '#c4bab0' : '#b3a89c' }));
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = def.flat ? -0.09 : -5;
+    this.flat = !!def.flat;
+    this.floorY = floor.position.y = def.flat ? -0.09 : -5;
     floor.receiveShadow = true;
     g.add(floor);
     const pad = def.flat ? 0.5 : 0, w = RX + pad, h = RZ + pad, r = def.flat ? 0.12 : 2.6;
@@ -206,11 +213,23 @@ export class Stage {
   updateCamera() {
     const { w, h, pose: p, shift } = this, c = this.camera, free = Math.max(200, w - Math.abs(shift.x));
     c.aspect = w / h;
-    const tan = Math.tan((FOV * Math.PI) / 360), needW = (RX + 1.9) * 2;
+    const tan = Math.tan((TOP.fov * Math.PI) / 360), needW = (RX + 1.9) * 2;
     const dist = Math.max(p.span / 2 / tan, needW / 2 / (tan * (free / h)) * (p.fit ?? 1));
     const e = (p.elev * Math.PI) / 180, sway = p.sway ? Math.sin(performance.now() / 5200) * p.sway : 0;
     c.position.set(Math.sin(sway) * dist * Math.cos(e), dist * Math.sin(e), p.tz + Math.cos(sway) * dist * Math.cos(e));
     c.lookAt(0, 0, p.tz);
+    const m = p.pov || 0, k = m * m * (3 - 2 * m), wide = THREE.MathUtils.clamp((c.aspect - 0.6) / 0.7, 0, 1);
+    if (k) {
+      const p0 = c.position.clone(), q0 = c.quaternion.clone(), [ex, ey, ez] = POV.eye, [, ay, az] = POV.at, d = ez - az;
+      c.position.set(ex, ey, ez);
+      c.lookAt(ex + Math.sin(this.look.x) * d, ay, ez - Math.cos(this.look.x) * d);
+      c.position.lerp(p0, 1 - k);
+      c.quaternion.slerp(q0, 1 - k);
+    }
+    this.handD = TOP.handD + (POV.handD - TOP.handD) * k;
+    // Bảng bên cạnh che bớt thì mở rộng ống kính để vẫn thấy đủ người
+    const lens = (Math.atan(Math.tan(((POV.fovTall + (POV.fov - POV.fovTall) * wide) * Math.PI) / 360) * Math.min(1.5, w / free)) * 360) / Math.PI;
+    c.fov = this.fov = TOP.fov + (lens - TOP.fov) * k;
     if (shift.x) c.setViewOffset(w, h, -shift.x / 2, 0, w, h); else c.clearViewOffset();
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
@@ -219,7 +238,9 @@ export class Stage {
 
   /** Vị trí trên màn hình (px) của một điểm trên bàn. */
   project(x, y, z) {
-    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    const v = new THREE.Vector3(x, y, z), side = v.clone().applyMatrix4(this.camera.matrixWorldInverse);
+    if (side.z > -0.5) return { x: side.x < 0 ? -1e4 : 1e4, y: this.h * 0.4 }; // sau lưng: chỉ biết bên nào
+    v.project(this.camera);
     return { x: ((v.x + 1) / 2) * this.w, y: ((1 - v.y) / 2) * this.h };
   }
 
@@ -285,15 +306,16 @@ export class Stage {
     this.dirty = true;
   }
 
-  /** Tính lại vị trí đích của mọi lá. */
+  /** Tính lại vị trí đích của mọi lá. instant = 'hand': chỉ bài trên tay bám theo camera, lá đang bay vẫn bay tiếp. */
   layout(instant = false) {
     if (!this.items) return;
     this.homes = [];
     const hand = this.handMetrics(), now = performance.now();
     for (const [c, it] of this.items) {
-      const to = it.hand ? this.handTarget(it, hand) : { p: new THREE.Vector3(it.x, (it.y || 0) + 0.02, it.z), q: flatQuat(it.yaw || 0, it.face), s: it.s || 1.25 };
+      const to = it.hand ? this.handTarget(it, hand) : { p: new THREE.Vector3(it.x, (it.y || 0) + 0.02, it.z), q: it.q || flatQuat(it.yaw || 0, it.face), s: it.s || 1.25 };
       if (this.dragging?.group.some(x => x.c === c)) continue;
-      const m = c.mesh, jump = instant === true && !c.fresh;
+      if (instant === 'hand' && !it.hand) continue;
+      const m = c.mesh, jump = instant && !c.fresh;
       c.fresh = false;
       if (jump || calm.matches) { m.position.copy(to.p); m.quaternion.copy(to.q); m.scale.setScalar(to.s); c.tween = null; continue; }
       const t = c.tween;
@@ -309,14 +331,14 @@ export class Stage {
   }
 
   handMetrics() {
-    const tan = Math.tan((FOV * Math.PI) / 360), H = 2 * HAND_D * tan, W = (H * this.w) / this.h, wide = this.w / this.h > 1.15;
+    const tan = Math.tan((this.fov * Math.PI) / 360), H = 2 * this.handD * tan, W = (H * this.w) / this.h, wide = this.w / this.h > 1.15;
     const free = (W * (this.w - Math.abs(this.shift.x))) / this.w;
     return { H, W, wide, avail: free * (wide ? 0.66 : 0.95) };
   }
 
   handTarget(it, m) {
     const { row, i, n, rows = 1 } = it.hand, multi = rows > 1;
-    const ch = m.H * (multi ? (m.wide ? 0.185 : 0.14) : m.wide ? 0.235 : 0.19), cw = ch / CH;
+    const ch = m.H * (multi ? (m.wide ? (this.poseTo.pov ? 0.15 : 0.185) : 0.14) : m.wide ? 0.235 : 0.19), cw = ch / CH;
     const avail = multi && !m.wide ? m.avail * 0.78 : m.avail, left = multi && !m.wide ? m.W * 0.1 : 0; // màn dọc: chừa chỗ ghi tên chi
     const maxGap = multi ? 1.06 : n <= 5 ? 0.9 : 0.6;
     const gap = Math.min(cw * maxGap, (avail - cw) / Math.max(1, (multi ? 5 : n) - 1));
@@ -325,7 +347,7 @@ export class Stage {
     const fan = multi ? 0 : Math.min(0.016, 0.16 / n);
     const base = bottom + row * ch * 1.06 - (multi ? 0 : (i - mid) ** 2 * gap * fan * 0.5), v = base + (it.sel ? ch * (multi ? 0.09 : 0.17) : 0);
     this.homes.push({ card: it.card, u, v, base, gap, w: cw, h: ch, row, i });
-    const p = new THREE.Vector3(u, v, -HAND_D + i * 0.016 - row * 0.1).applyMatrix4(this.camera.matrixWorld);
+    const p = new THREE.Vector3(u, v, -this.handD + (i * 0.016 - row * 0.1) * (this.handD / TOP.handD)).applyMatrix4(this.camera.matrixWorld);
     const q = this.camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(Z, -(i - mid) * fan));
     if (!it.face) q.multiply(FLIP);
     return { p, q, s: ch / CH };
@@ -333,7 +355,7 @@ export class Stage {
 
   // ───────── Chạm và kéo bài trên tay ─────────
   toHandPlane(e) {
-    const r = this.el.getBoundingClientRect(), tan = Math.tan((FOV * Math.PI) / 360), H = 2 * HAND_D * tan;
+    const r = this.el.getBoundingClientRect(), tan = Math.tan((this.fov * Math.PI) / 360), H = 2 * this.handD * tan;
     // setViewOffset dịch khung nhìn nên phải cộng bù lại
     const px = e.clientX - r.left - this.shift.x / 2, py = e.clientY - r.top;
     return { u: ((px - this.w / 2) / this.h) * H, v: (0.5 - py / this.h) * H };
@@ -376,7 +398,12 @@ export class Stage {
     el.addEventListener('pointerdown', e => {
       if (e.button || this.down) return;
       const h = this.hit(e), table = h ? null : this.hitTable(e);
-      if (!h && !table) return this.handlers.onEmpty?.();
+      if (!h && !table) {
+        if (!this.poseTo.pov) return this.handlers.onEmpty?.();
+        el.setPointerCapture(e.pointerId);
+        this.down = { id: e.pointerId, turn: true, x: e.clientX, moved: false };
+        return;
+      }
       el.setPointerCapture(e.pointerId);
       this.down = { id: e.pointerId, h, table, x: e.clientX, y: e.clientY, at: this.toHandPlane(e) };
     });
@@ -391,6 +418,13 @@ export class Stage {
         return;
       }
       if (e.pointerId !== d.id) return;
+      if (d.turn) {
+        // Kéo màn hình để ngoảnh sang hai bên; càng xa càng nặng tay
+        const dx = e.clientX - d.x, across = 2 * Math.atan(Math.tan((this.fov * Math.PI) / 360) * this.camera.aspect);
+        if (Math.abs(dx) > 6) d.moved = true;
+        if (d.moved) { this.look.to = -POV.turn * Math.tanh(((dx / this.w) * across * 1.5) / POV.turn); el.style.cursor = 'grabbing'; }
+        return;
+      }
       if (!this.dragging && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 9 && this.handlers.onDrop) {
         const cards = d.h ? this.handlers.group?.(d.h.card) || [d.h.card] : [];
         const group = d.table ? (d.table[1].grab ? [{ c: d.table[0] }] : []) : this.items.filter(([, it]) => it.hand && cards.includes(it.card)).map(([c, it]) => ({ c, home: this.homes.find(h => h.card === it.card) }));
@@ -406,7 +440,7 @@ export class Stage {
       this.dragging.group.forEach(({ c, home }, k) => {
         const m = c.mesh, size = this.homes[0];
         // Lá trên tay đi theo tay từ chỗ cũ; lá trên bàn được nhấc lên ngay dưới con trỏ
-        m.position.set(home ? home.u + u - d.at.u : u, home ? home.v + v - d.at.v : v, -HAND_D + 0.45 + k * 0.016).applyMatrix4(this.camera.matrixWorld);
+        m.position.set(home ? home.u + u - d.at.u : u, home ? home.v + v - d.at.v : v, -this.handD + (0.45 + k * 0.016) * (this.handD / TOP.handD)).applyMatrix4(this.camera.matrixWorld);
         if (!home) { m.quaternion.copy(this.camera.quaternion); if (size) m.scale.setScalar(size.h / CH); }
       });
       this.handlers.onDrag?.({ card: d.h ? d.h.card : d.table[1].card, take: !d.h, over: this.overTable(e) });
@@ -417,6 +451,7 @@ export class Stage {
       if (!d || e.pointerId !== d.id) return;
       this.down = this.dragging = null;
       el.style.cursor = '';
+      if (d.turn) { this.look.to = 0; if (!d.moved && e.type === 'pointerup') this.handlers.onEmpty?.(); return; }
       const done = e.type === 'pointerup', on = this.handlers;
       if (g) {
         on.onDrag?.(null);
@@ -434,9 +469,11 @@ export class Stage {
 
   // ───────── Vòng lặp ─────────
   frame(now) {
+    const dt = Math.min(0.05, (now - (this.last || now)) / 1000);
+    this.last = now;
     const p = this.pose, q = this.poseTo;
     let cam = !!p.sway && !calm.matches;
-    for (const k of ['elev', 'span', 'tz', 'fit', 'sway']) {
+    for (const k of ['elev', 'span', 'tz', 'fit', 'sway', 'pov']) {
       const to = q[k] ?? (k === 'fit' ? 1 : 0), from = p[k] ?? (k === 'fit' ? 1 : 0);
       if (from !== to) { p[k] = Math.abs(to - from) < 0.002 ? to : from + (to - from) * 0.09; cam = true; }
     }
@@ -445,11 +482,17 @@ export class Stage {
       this.shift.x = Math.abs(d) < 0.6 ? this.shift.to : this.shift.x + d * 0.14;
       cam = true;
     }
+    if (this.look.x !== this.look.to) {
+      const d = this.look.to - this.look.x;
+      this.look.x = Math.abs(d) < 0.001 || calm.matches ? this.look.to : this.look.x + d * (1 - Math.exp(-dt * (this.down?.turn ? 22 : 9)));
+      cam = true;
+    }
     if (cam) {
       this.updateCamera();
-      if (this.homes.length) this.layout(true);
+      if (this.homes.length) this.layout('hand');
       this.handlers.onResize?.();
     }
+    if (this.actors?.update(dt)) this.dirty = true;
     const step = c => {
       const t = c.tween;
       if (!t) return false;
@@ -463,6 +506,7 @@ export class Stage {
     };
     for (const c of this.cards) if (step(c)) this.dirty = true;
     if (this.gone?.length) { for (const c of this.gone) if (step(c)) this.dirty = true; this.gone = this.gone.filter(c => c.tween); }
+    if (this.studio.work(now)) this.dirty = true; // chụp chân dung bằng chính khung vẽ này nên phải vẽ lại cảnh
     if (!this.dirty) return;
     this.dirty = false;
     this.renderer.render(this.scene, this.camera);

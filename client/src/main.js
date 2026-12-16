@@ -20,6 +20,8 @@ import { h, icon, toast, cardText } from './dom.js';
 import { settings, set, onSettings } from './settings.js';
 import { sound } from './sound.js';
 import { net } from './net.js';
+import { Avatar } from './avatar/model.js';
+import { PARTS, EMOTIONS, randomAvatar } from '@shared/avatar.js';
 
 const panel = document.getElementById('panel'), hud = document.getElementById('hud');
 const stage = new Stage(document.getElementById('stage'));
@@ -45,7 +47,7 @@ function showcase(cards = CHAO) {
   ]);
 }
 // Tuỳ chọn và hướng dẫn nằm ở bảng bên trái để thấy bàn thay đổi; các màn hình khác nằm giữa trên nền tối.
-const SIDE = new Set(['options', 'help']);
+const SIDE = new Set(['options', 'avatar', 'help']);
 const panelWidth = () => (SIDE.has(screen?.name) && innerWidth > 900 ? panel.offsetWidth : 0);
 function pose(instant) {
   if (game) return game.applyPose();
@@ -225,10 +227,51 @@ const swatches = (label, key, list, make, ratio) => h(`fieldset.swatches.${key}`
   type: 'button', 'aria-pressed': String(settings[key] === x.id), onclick: () => { set({ [key]: x.id }); sound('select'); rerender(); },
 }, thumb(`${key}:${x.id}`, () => make(x), ratio), h('span', x.name)))));
 
+/** Chân dung vẽ một lần bằng phòng chụp của sân khấu. */
+const snap = (look, w, height, opts) => { const c = h('canvas', { width: w, height, 'aria-hidden': 'true' }); stage.studio.still(c, look, opts); return c; };
+
+// Gương: nhân vật sống động trong phần sửa, giữ nguyên khi vẽ lại bảng
+let mirror = null;
+function mirrorCanvas() {
+  if (!mirror) {
+    const canvas = h('canvas', { width: 800, height: 520, title: 'Kéo để xoay' });
+    mirror = { canvas, avatar: new Avatar(settings.avatar), opts: { view: 'full', yaw: 0.3, zoom: 1.22 } };
+    let from = null;
+    canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); from = { x: e.clientX, yaw: mirror.opts.yaw }; });
+    canvas.addEventListener('pointermove', e => { if (from) mirror.opts.yaw = from.yaw - (e.clientX - from.x) * 0.012; });
+    for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () => { from = null; });
+    stage.studio.live.add(mirror);
+    let last = performance.now();
+    const tick = now => { requestAnimationFrame(tick); if (canvas.isConnected) mirror.avatar.update(Math.min(0.05, (now - last) / 1000)); last = now; };
+    requestAnimationFrame(tick);
+  }
+  mirror.avatar.setLook(settings.avatar);
+  return mirror.canvas;
+}
+
+SCREENS.avatar = args => {
+  const look = settings.avatar, group = PARTS.find(g => g.group === args.tab) || PARTS[0];
+  const pick = patch => { set({ avatar: { ...look, ...patch } }); sound('select'); rerender(); };
+  const shot = { top: { view: 'full', yaw: 0.25, zoom: 1.35 }, hair: { yaw: 0.5 } };
+  return [
+    header('Nhân vật', () => show('options')),
+    h('div.mirror', mirrorCanvas(),
+      h('button.primary', { onclick: () => { set({ avatar: randomAvatar() }); sound('draw'); rerender(); } }, icon('dice'), 'Ngẫu nhiên'),
+      h('div.tries', { role: 'group', 'aria-label': 'Xem thử cảm xúc' }, EMOTIONS.map(e => h('button', { onclick: () => mirror.avatar.play(e.id, { weight: 9 }) }, e.name)))),
+    h('div.tabs', { role: 'tablist' }, PARTS.map(g => h('button', { role: 'tab', 'aria-selected': String(g === group), onclick: () => show('avatar', { tab: g.group }) }, g.group))),
+    h('div.body', group.parts.map(p => (p.type === 'color'
+      ? h('fieldset.inks', h('legend', p.label), h('div', p.list.map((c, i) => h('button', { type: 'button', 'aria-label': `${p.label} ${i + 1}`, 'aria-pressed': String(look[p.id] === i), style: { '--c': c }, onclick: () => pick({ [p.id]: i }) }))))
+      : h('fieldset.looks', h('legend', p.label), h('div', p.list.map(x => h('button', { type: 'button', 'aria-pressed': String(look[p.id] === x.id), onclick: () => pick({ [p.id]: x.id }) },
+        snap({ ...look, [p.id]: x.id }, 180, 180, shot[p.id]), h('span', x.name)))))))),
+  ];
+};
+
 SCREENS.options = () => [
   header('Tuỳ chọn', () => (game ? hidePanel() : show('home'))),
   h('div.body',
     nameField(),
+    h('button.me-card', { onclick: () => show('avatar') }, snap(settings.avatar, 168, 168), h('span', h('b', 'Nhân vật'), h('small', 'Đổi tóc, mặt, phụ kiện, áo'))),
+    segmented('Góc nhìn', settings.view, [['top', 'Từ trên xuống'], ['pov', 'Ngồi vào bàn']], v => { set({ view: v }); sound('select'); rerender(); }),
     swatches('Mặt bài', 'face', FACES, x => paintFace(x.id, parse('Q♥')[0]), '5/7'),
     swatches('Lưng bài', 'back', BACKS, x => paintBack(x.id), '5/7'),
     swatches('Mặt bàn', 'table', TABLES, x => x.paint(), '3/2'),
@@ -268,10 +311,11 @@ function closeGame() {
 }
 
 function playSingle(cfg) {
-  const players = [{ id: 'me', name: settings.name || 'Khách' }, ...BOT_NAMES.slice(0, cfg.max - 1).map((name, i) => ({ id: 'bot' + i, name, bot: true }))];
-  const t = (table = new Table({ gameId: cfg.gameId, options: cfg.options, players, onChange: () => { if (t === table) game.update(t.viewFor('me')); } }));
+  const players = [{ id: 'me', name: settings.name || 'Khách', avatar: settings.avatar }, ...BOT_NAMES.slice(0, cfg.max - 1).map((name, i) => ({ id: 'bot' + i, name, bot: true }))];
+  const t = (table = new Table({ gameId: cfg.gameId, options: cfg.options, players, onChange: () => { if (t === table) game.update(t.viewFor('me')); }, onEmote: (id, emo) => { if (t === table && id !== 'me') game.emote(id, emo); } }));
   openGame({
     act: a => { try { t.act('me', a); } catch (e) { if (!(e instanceof RuleError)) throw e; toast(e.message, 'bad'); } },
+    emote: emo => t.emote('me', emo),
     next: () => t.start(),
     canNext: () => true,
     leave: () => { closeGame(); show('single'); },
@@ -284,12 +328,21 @@ net.on('state', view => {
   if (!net.room) return;
   if (!game) openGame({
     act: action => net.send('act', { action }),
+    emote: emo => net.send('emote', { emo }),
     next: () => net.send('start'),
     canNext: () => net.room?.hostId === net.id,
     leave: () => net.send('leave'),
     stop: () => net.send('stop'),
   });
   game.update(view);
+});
+net.on('emote', ({ id, emo }) => { if (id !== net.id) game?.emote(id, emo); }); // của mình đã hiện ngay khi bấm
+let sending;
+onSettings(p => {
+  if (!('avatar' in p)) return;
+  table?.setAvatar('me', settings.avatar);
+  clearTimeout(sending); // đổi liên tục thì chỉ gửi lần cuối
+  sending = setTimeout(() => { if (net.status === 'on') net.send('avatar', { avatar: settings.avatar }); }, 300);
 });
 net.on('room', ({ room }) => {
   if (!room.playing) {

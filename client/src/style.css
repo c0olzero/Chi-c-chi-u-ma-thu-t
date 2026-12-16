@@ -358,3 +358,57 @@ input[type=range]::-moz-range-thumb { width: 1.375rem; height: 1.375rem; border:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ───────── Góc nhìn người chơi và vòng cảm xúc ───────── */
+#hud .round[aria-pressed=true] { background: var(--vang); color: var(--muc); }
+.pov .bubble { top: auto; bottom: calc(100% + .4rem); }
+.wheel { position: absolute; left: 1.25rem; bottom: 9.25rem; width: 88px; height: 88px; z-index: 3; }
+#hud .wheel:not(.open) .emo { pointer-events: none; }
+.hub { position: relative; z-index: 1; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: #cfe3ea; touch-action: none; }
+#hud .hub { border: 4px solid var(--trung); box-shadow: 0 4px 14px rgb(20 5 2 / .45); transition: border-color .15s, transform .2s var(--out); }
+#hud .hub:hover, #hud .open .hub { border-color: var(--vang); }
+.hub:active { transform: scale(.95); }
+.hub canvas, .emo canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+.ring { position: absolute; left: 50%; top: 50%; }
+.ring::before { content: ""; position: absolute; width: 410px; height: 410px; left: -205px; top: -205px; border-radius: 50%; background: rgb(60 13 12 / .86); transform: scale(0); transition: transform .28s var(--out); }
+.wheel.open .ring::before { transform: none; }
+.emo { position: absolute; width: 62px; height: 62px; left: -31px; top: -31px; border-radius: 50%; background: #cfe3ea; opacity: 0; transform: scale(.3); transition: transform .28s var(--out), opacity .15s, box-shadow .1s; }
+.emo canvas { border-radius: 50%; }
+.wheel.open .emo { opacity: 1; transform: translate(var(--x), var(--y)); }
+.wheel.open .emo:hover, .wheel.open .emo:focus-visible, .wheel.open .emo.on { box-shadow: 0 0 0 4px var(--vang); transform: translate(var(--x), var(--y)) scale(1.18); z-index: 1; }
+.emo span { position: absolute; left: 50%; top: calc(100% - 9px); transform: translateX(-50%); padding: 0 .45rem; border-radius: 1rem; background: var(--son-dam); color: var(--trung); font-size: .6875rem; font-weight: 700; line-height: 1.15rem; white-space: nowrap; }
+.emo.on span, .emo:hover span { background: var(--vang); color: var(--muc); }
+.ended .wheel { z-index: 1; }
+
+/* Sửa nhân vật */
+.me-card { display: flex; align-items: center; gap: 1rem; width: 100%; padding: .75rem; border-radius: 12px; background: var(--son-dam); transition: background .15s; }
+.me-card:hover { background: var(--son-nhat); }
+.me-card canvas { width: 84px; height: 84px; border-radius: 50%; flex: none; }
+.me-card b, .me-card small { display: block; }
+.me-card b { font-size: 1.125rem; }
+.me-card small { color: var(--trung-mo); }
+.mirror { position: relative; padding: 0 1.75rem 1rem; }
+.mirror canvas { display: block; width: 100%; aspect-ratio: 20 / 13; border-radius: 14px; background: #cfe3ea; cursor: grab; touch-action: none; }
+.mirror .primary { position: absolute; right: 2.5rem; top: .75rem; display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .9rem; box-shadow: 0 3px 10px rgb(20 5 2 / .3); }
+.tries { display: flex; gap: .35rem; margin-top: .6rem; }
+.tries button { flex: 1 1 auto; padding: .4rem .3rem; border-radius: 6px; background: var(--son-dam); font-size: .75rem; font-weight: 600; text-align: center; white-space: nowrap; }
+.tries button:hover { background: var(--trung); color: var(--muc); }
+.at-avatar .tabs button { flex: 1; text-align: center; }
+.looks > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; }
+.looks legend, .inks legend { font-weight: 600; margin-bottom: .5rem; padding: 0; }
+.looks button { font-size: .8125rem; text-align: center; line-height: 1.3; }
+.looks canvas { display: block; width: 100%; border-radius: 10px; margin-bottom: .3rem; background: #cfe3ea; }
+.looks [aria-pressed=true] canvas { outline: 3px solid var(--vang); outline-offset: 2px; }
+.looks [aria-pressed=true] { font-weight: 700; color: var(--vang); }
+.inks > div { display: flex; flex-wrap: wrap; gap: .6rem; }
+.inks button { width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .25); }
+.inks [aria-pressed=true] { outline: 3px solid var(--vang); outline-offset: 2px; }
+@media (max-width: 900px) { .mirror { padding-inline: 1.25rem; } .mirror canvas { aspect-ratio: 2 / 1; } .mirror .primary { right: 1.9rem; } }
+@media (max-width: 700px) {
+  .wheel { left: .5rem; bottom: calc(var(--hand-top) + 7.5rem); width: 68px; height: 68px; }
+  .tries { flex-wrap: wrap; } .tries button { flex: 1 0 30%; }
+}
+/* Ngồi vào bàn: nền kết quả nhạt hơn để còn thấy mặt mọi người */
+.pov .result.finale { background: rgb(0 0 0 / .74); }
+@media (max-width: 900px) { .ended .wheel { display: none; } }
+@media (max-width: 700px) { .wheel { left: 1.1rem; } }
