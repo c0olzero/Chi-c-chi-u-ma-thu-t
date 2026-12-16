@@ -119,7 +119,7 @@ const taLa = {
     const { result: r, seat } = t.v, top = r.order[0], place = seat < 0 ? '' : r.tags[seat].split(' · ')[0], name = t.view.players[top].name;
     const cap = s => s[0].toUpperCase() + s.slice(1);
     if (place === 'Ù') return { title: 'Ù!', text: r.title === 'ù' ? '' : cap(r.title), mood: 'good', confetti: true };
-    if (r.tags[top] === 'Ù') return { title: `${name} ù!`, text: place === 'Đền' ? 'Bạn phải đền cả làng' : r.title === 'ù' ? '' : cap(r.title), mood: seat < 0 ? 'even' : 'bad' };
+    if (r.tags[top] === 'Ù') return { title: `${name} ù!`, text: place === 'Đền' ? `Bạn ${r.notes.find(x => x.seat === seat).text}` : r.title === 'ù' ? '' : cap(r.title), mood: seat < 0 ? 'even' : 'bad' };
     if (seat < 0) return { title: `${name} nhất`, text: '', mood: 'even' };
     return { title: place, text: place === 'Móm' ? 'Không có phỏm nào' : '', mood: place === 'Nhất' ? 'good' : place === 'Bét' || place === 'Móm' ? 'bad' : 'even' };
   },
@@ -175,7 +175,8 @@ const taLa = {
     const { v } = t, found = focusMelds(t);
     if (found.length) return `Phỏm với ${label(taLa.focus(t))}: ${found.map(m => TA.sortHand(m).map(label).join(' ')).join(' hoặc ')}`;
     if (v.turn !== v.seat) return turnText(t);
-    if (v.phase === 'draw') return v.canEat && t.visible ? `Ăn được ${label(v.last.card)}, +${TA.eatPoints(v.discards, v.eaten[v.seat].length)} điểm!` : v.last ? `Ăn ${label(v.last.card)} hay bốc?` : 'Bốc một lá';
+    const again = v.n > 2 ? TA.extraTurn(v, v.seat) : null;
+    if (v.phase === 'draw') return v.canEat && t.visible ? `Ăn được ${label(v.last.card)}, +${TA.eatPoints(v.discards, v.eaten[v.seat].length)} điểm!${again == null ? '' : ` Nhưng ${t.name(again)} được đi thêm, họ ù thì bạn đền làng`}` : v.last ? `Ăn ${label(v.last.card)} hay bốc?` : 'Bốc một lá';
     const ways = t.visible ? layWays(t) : [], way = layNow(t, ways);
     if (ways.length > 1) {
       const text = cs => cs.map(label).join(' ');

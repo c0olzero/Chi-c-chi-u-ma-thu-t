@@ -115,7 +115,7 @@ export function fromDeal(hands, deck, start, opts = {}) {
   const n = hands.length;
   const s = {
     n, opts, hands: hands.map(sortHand), deck, starter: start, turn: start, phase: 'discard', discards: hands.map(() => []), eaten: hands.map(() => []),
-    eatenFrom: hands.map(() => []), side: hands.map(() => 0), melds: [], laid: [], mom: [], last: null, over: false, result: null, events: [], eventN: 0,
+    eatenFrom: hands.map(() => []), side: hands.map(() => 0), extraBy: hands.map(() => null), melds: [], laid: [], mom: [], last: null, over: false, result: null, events: [], eventN: 0,
   };
   pushEvent(s, 'deal', null, '');
   if (opts.uKhan !== false) for (let d = 0; d < n; d++) {
@@ -132,6 +132,8 @@ export function fromDeal(hands, deck, start, opts = {}) {
 export const isChot = (discards, seat) => discards.every((d, i) => d.length === (i === seat ? 2 : 3));
 /** Điểm ăn lá vừa đánh: lá đầu 1, lá thứ hai 2, lá thứ ba 4; cây chốt luôn 4. count: số lá người ăn đã ăn trước đó. */
 export const eatPoints = (discards, count) => (discards.every(d => d.length === 3) ? 4 : [1, 2, 4][count]);
+/** Người đã hạ phỏm sẽ được đi thêm lượt nếu `seat` ăn lá vừa đánh (người đi đầu mất một lá rác để bù); không có thì null. */
+export const extraTurn = (s, seat) => (s.laid.includes(s.starter) && s.starter !== seat ? s.starter : null);
 const finalTurn = (s, i) => s.discards[i].length === 3;
 const canU = (s, i) => {
   if (s.laid.includes(i)) return false;
@@ -144,10 +146,11 @@ function declareU(s, seat, how) {
   const a = arrange(s.hands[seat], s.eaten[seat]);
   if (a) a.melds.forEach(m => s.melds.push({ owner: seat, cards: sortHand(m) }));
   if (a) s.hands[seat] = a.dead;
-  const from = s.eatenFrom[seat], payer = n > 2 && from.length >= 3 ? from[0] : null;
+  // Đền làng: ăn bài làm người đã hạ được đi thêm rồi ù, hoặc cho ăn cả ba lá
+  const from = s.eatenFrom[seat], gave = s.extraBy[seat], payer = n < 3 ? null : gave ?? (from.length >= 3 ? from[0] : null);
   for (let i = 0; i < n; i++) if (i !== seat) deltas[payer ?? i] -= 5;
   deltas[seat] = 5 * (n - 1);
-  if (payer != null) notes.push({ seat: payer, text: 'cho ăn 3 lá, phải đền cả làng', to: seat });
+  if (payer != null) notes.push({ seat: payer, text: gave != null ? 'ăn bài ở vòng cuối cho người đã hạ đi thêm lượt, phải đền cả làng' : 'cho ăn 3 lá, phải đền cả làng', to: seat });
   s.over = true;
   s.phase = 'over';
   s.side.forEach((d, i) => { deltas[i] += d; });
@@ -190,6 +193,8 @@ function apply(s, seat, a) {
       const worth = eatPoints(s.discards, s.eaten[seat].length); // tính trước khi chuyển lá rác
       s.side[seat] += worth;
       s.side[from] -= worth;
+      const again = extraTurn(s, seat);
+      if (again != null) s.extraBy[again] = seat; // người này mà ù thì người vừa ăn phải đền
       s.discards[from] = s.discards[from].filter(x => x !== c);
       // Bù lá cho người bị ăn để số lá rác của mọi người vẫn đều ("né hạ")
       if (s.starter !== from && s.discards[s.starter].length > s.discards[from].length) s.discards[from].push(s.discards[s.starter].pop());
@@ -263,7 +268,7 @@ export function discardError(hand, eaten, card) {
 }
 
 const view = (s, seat) => ({
-  n: s.n, opts: s.opts, seat, hand: seat >= 0 ? s.hands[seat] : [], counts: s.hands.map(h => h.length), eaten: s.eaten, side: s.side, discards: s.discards, melds: s.melds,
+  n: s.n, opts: s.opts, seat, hand: seat >= 0 ? s.hands[seat] : [], counts: s.hands.map(h => h.length), eaten: s.eaten, side: s.side, starter: s.starter, discards: s.discards, melds: s.melds,
   deckCount: s.deck.length, phase: s.phase, laid: s.laid, mom: s.mom, turn: s.over ? -1 : s.turn, last: s.last, finalTurn: seat >= 0 && finalTurn(s, seat),
   canEat: !s.over && s.phase === 'draw' && s.turn === seat && canEat(s.hands[seat], s.eaten[seat], s.last?.card),
   canU: !s.over && s.turn === seat && s.phase !== 'draw' && canU(s, seat),

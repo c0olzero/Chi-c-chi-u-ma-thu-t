@@ -230,6 +230,38 @@ test('Tá lả: điểm ăn 1, 2, cây chốt 4, đền 15', () => {
   assert.equal(s.result.tags[0], 'Đền');
 });
 
+test('Tá lả: ăn bài cho người đã hạ đi thêm rồi ù thì phải đền', () => {
+  // Vòng cuối: ghế 0 đã hạ và đánh lá thứ tư; ghế sau ăn thì ghế 0 được đi thêm lượt
+  const setup = eater => {
+    const hands = ['A♣', '8♠ 8♦ 2♣ 5♠ 7♦ 10♣ J♠ Q♣ K♦', '8♣ 9♠ 10♠ 2♦ 5♦ 6♣ J♣ Q♦ 3♥', '9♣ 9♥ 2♥ 5♥ 6♠ 7♣ J♥ Q♠ 3♦'].map(parse);
+    const melds = [{ owner: 0, cards: parse('4♠ 4♦ 4♥') }, { owner: 0, cards: parse('K♠ K♣ K♥') }], last = parse('8♥')[0];
+    const rest = fullDeck().filter(c => ![...hands.flat(), ...melds.flatMap(m => m.cards), last, ...parse('4♣')].includes(c));
+    const s = TA.fromDeal(hands, [], 0, { uKhan: false });
+    const done = [0, 1, 2, 3].map(() => rest.splice(0, 3));
+    Object.assign(s, { melds, laid: [0], discards: done.map((d, i) => (i < eater ? [...d, i === eater - 1 ? last : rest.pop()] : d)), turn: eater, phase: 'draw', last: { card: last, seat: eater - 1 }, deck: [...rest, ...parse('4♣')] });
+    for (let i = 1; i < eater; i++) s.laid.push(i);
+    if (eater === 2) s.hands[2] = parse('8♠ 8♦ 2♣ 5♠ 7♦ 10♣ J♠ Q♣ K♦');
+    return s;
+  };
+  for (const eater of [1, 2]) {
+    const s = setup(eater);
+    assert.equal(TA.extraTurn(TA.taLa.view(s, eater), eater), 0);
+    TA.taLa.apply(s, eater, { type: 'eat' });
+    assert.equal(s.discards[0].length, 3);
+    const side = [...s.side];
+    Object.assign(s, { turn: 0, phase: 'draw' }); // tới lượt đi thêm của ghế 0
+    TA.taLa.apply(s, 0, { type: 'draw' });
+    TA.taLa.apply(s, 0, { type: 'gui', card: parse('4♣')[0] });
+    TA.taLa.apply(s, 0, { type: 'discard', card: parse('A♣')[0] });
+    assert.ok(s.over);
+    assert.deepEqual(s.result.deltas.map((d, i) => d - side[i]), [0, 1, 2, 3].map(i => (i === 0 ? 15 : i === eater ? -15 : 0)));
+    assert.equal(s.result.tags[eater], 'Đền');
+    assert.match(s.result.notes[0].text, /đi thêm lượt/);
+  }
+  // Chưa ai hạ (kể cả ăn cây chốt) thì chưa ai được đi thêm
+  assert.equal(TA.extraTurn({ laid: [], starter: 1 }, 0), null);
+});
+
 test('Tá lả 4 người: nọc vừa hết sau 4 vòng dù có ăn bài', () => {
   const rng = seeded(11);
   let eaten = 0;

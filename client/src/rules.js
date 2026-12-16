@@ -100,7 +100,8 @@ export const RULES = {
 <li>Điểm ăn tính ngay khi ăn và giữ nguyên dù cuối ván ai thắng.</li>
 </ul>
 <h3>Tính điểm</h3>
-<p>Nhì trả 1, ba trả 2, bét trả 3, móm trả 4 điểm cho người về nhất. Bằng điểm thì ai hạ trước xếp trên. Có người ù thì mỗi người trả 5 điểm. Nếu bạn cho người kế tiếp ăn đủ 3 lá rồi họ ù, bạn <b>đền</b> thay cho cả làng. Bàn 4 người thì đền 15 điểm, cộng điểm ăn 1 + 2 + 4 là mất 22 điểm.</p>`,
+<p>Nhì trả 1, ba trả 2, bét trả 3, móm trả 4 điểm cho người về nhất. Bằng điểm thì ai hạ trước xếp trên. Có người ù thì mỗi người trả 5 điểm. Nếu bạn cho người kế tiếp ăn đủ 3 lá rồi họ ù, bạn <b>đền</b> thay cho cả làng. Bàn 4 người thì đền 15 điểm, cộng điểm ăn 1 + 2 + 4 là mất 22 điểm.</p>
+<p>Ăn bài làm người <b>đã hạ phỏm</b> được đi thêm một lượt, rồi người đó ù, thì người vừa ăn cũng phải <b>đền</b> cả làng.</p>`,
   },
   tan: {
     wiki: 'https://vi.wikipedia.org/wiki/B%C3%A0i_t%E1%BA%A5n',
