@@ -10,7 +10,7 @@ export const RX = 9.4, RZ = 6.1; // nửa chiều rộng / sâu của mặt bàn
 const THICK = 0.011;
 const TOP = { handD: 9, fov: 36 }; // khoảng cách từ camera tới mặt phẳng bài trên tay, góc mở ống kính
 // Góc nhìn người chơi: mắt ở sau chỗ ngồi, nhìn xuống giữa bàn; màn hình dọc thì mở rộng ống kính
-const POV = { handD: 4, fov: 42, fovTall: 62, eye: [0, 12.4, 17.6], at: [0, 0, -2.2], turn: 0.95 };
+const POV = { handD: 4, fov: 42, fovTall: 62, eye: [0, 18.2, 14.2], at: [0, 0, -1.2], turn: 0.95 };
 const ease = t => 1 - (1 - t) ** 3.2;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 

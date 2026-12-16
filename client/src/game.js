@@ -434,6 +434,12 @@ export class GameView {
       const side = Math.abs(Math.sin(a)) > 0.8;
       const at = this.pov && this.crowd.anchor(i), pt = at ? this.stage.project(at.x, at.y, at.z) : this.stage.project(Math.sin(a) * (RX + 0.3), 0, side ? Math.cos(a) * RZ - 3.6 : Math.cos(a) * (RZ + (Math.cos(a) < 0 ? 0.7 : 0.2)));
       const hw = el.root.offsetWidth / 2 + 8;
+      // Đầu sát mép trên thì đặt bảng tên cạnh đầu, đừng che mặt
+      if (at && w >= 700 && pt.y < 84) {
+        const out = pt.x < free / 2 - 40 ? -1 : 1;
+        pt.x = this.stage.project(at.x + out * 1.9, at.y - 1.4, at.z).x + out * hw;
+        pt.y = 116;
+      }
       s.left = Math.max(hw, Math.min(free - hw, pt.x)) + 'px';
       s.top = Math.max(w < 700 || at ? 84 : 34, Math.min(H * (at ? 0.45 : 0.66), pt.y)) + 'px';
     }
