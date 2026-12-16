@@ -207,6 +207,29 @@ test('Tá lả: cây chốt hạ là lá khép vòng ba', () => {
   assert.ok(chot > 200 && moved > 0);
 });
 
+test('Tá lả: điểm ăn 1, 2, cây chốt 4, đền 15', () => {
+  const pile = k => Array(k).fill(0);
+  assert.deepEqual([0, 1, 2].map(k => TA.eatPoints([1, 2, 1, 1].map(pile), k)), [1, 2, 4]);
+  assert.deepEqual([0, 1, 2].map(k => TA.eatPoints([3, 3, 3, 3].map(pile), k)), [4, 4, 4]); // cây chốt
+
+  // Ghế 1 ăn cả ba lá của ghế 0 rồi ù: ghế 0 mất 1 + 2 + 4 + 15
+  const hands = ['4♥ 8♥ Q♥ A♠ 3♠ 6♣ 9♦ J♣ K♣ 2♦', '4♠ 4♦ 8♠ 8♦ Q♠ Q♦ A♣ 5♦ 10♠', '2♠ 5♠ 7♠ 9♠ 3♦ 6♦ 10♣ K♦ A♥', '2♣ 5♣ 7♣ 9♣ 3♥ 6♥ 10♥ K♥ A♦'].map(parse);
+  const s = TA.fromDeal(hands, fullDeck().filter(c => !hands.flat().includes(c)), 0, { uKhan: false });
+  const go = (seat, type, card) => TA.taLa.apply(s, seat, { type, card: card && parse(card)[0] });
+  const others = () => { while (s.turn !== 0) { const seat = s.turn; go(seat, 'draw'); TA.taLa.apply(s, seat, { type: 'discard', card: s.hands[seat].at(-1) }); } };
+  go(0, 'discard', '4♥'); go(1, 'eat');
+  assert.deepEqual([s.side, TA.taLa.view(s, 2).side], [[-1, 1, 0, 0], [-1, 1, 0, 0]]);
+  go(1, 'discard', '10♠'); others();
+  go(0, 'draw'); go(0, 'discard', '8♥'); go(1, 'eat');
+  assert.deepEqual(s.side, [-3, 3, 0, 0]);
+  go(1, 'discard', '5♦'); others();
+  go(0, 'draw'); go(0, 'discard', 'Q♥'); go(1, 'eat');
+  assert.deepEqual(s.side, [-7, 7, 0, 0]);
+  go(1, 'u');
+  assert.deepEqual(s.result.deltas, [-22, 22, 0, 0]);
+  assert.equal(s.result.tags[0], 'Đền');
+});
+
 test('Tá lả 4 người: nọc vừa hết sau 4 vòng dù có ăn bài', () => {
   const rng = seeded(11);
   let eaten = 0;

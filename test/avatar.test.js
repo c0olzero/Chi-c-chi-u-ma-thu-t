@@ -66,7 +66,7 @@ test('mọi trò: phản ứng luôn hợp lệ, hết ván nhất cười và b
         const list = react(game.id, e, v);
         for (const r of list) assert.ok(r.seat >= 0 && r.seat < n && isEmotion(r.emo) && r.delay >= 0 && r.dur > 0 && r.weight > 0, `${game.id}/${e.type}: ${JSON.stringify(r)}`);
         if (e.type !== 'win') continue;
-        const last = seat => list.filter(r => r.seat === seat).sort((a, b) => a.delay - b.delay).at(-1)?.emo, d = s.result.deltas;
+        const last = seat => list.filter(r => r.seat === seat).sort((a, b) => a.delay - b.delay).at(-1)?.emo, d = s.result.deltas.map((x, i) => x - (s.result.side?.[i] ?? 0)); // không kể điểm ăn
         d.forEach((x, i) => { if (x > 0 && x === Math.max(...d)) assert.equal(last(i), 'laugh'); if (x < 0 && x === Math.min(...d)) assert.equal(last(i), 'angry'); });
       }
       seen = s.eventN;

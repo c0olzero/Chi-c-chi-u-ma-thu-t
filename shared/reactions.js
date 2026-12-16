@@ -77,7 +77,9 @@ const xapXam = { ready: e => (e.place === 1 ? [r(e.seat, 'smirk', 1)] : []) };
 
 /** Hết ván: mặt mỗi người theo điểm thắng thua và chuyện đặc biệt ghi trong kết quả. */
 function ending(gameId, e, v) {
-  const { deltas, tags, order, info, chiDeltas } = v.result, out = [], last = Math.min(...deltas), top = Math.max(...deltas);
+  const { tags, order, info, chiDeltas, side } = v.result;
+  const deltas = v.result.deltas.map((d, i) => d - (side?.[i] ?? 0)); // vui buồn theo thứ hạng, không theo điểm ăn
+  const out = [], last = Math.min(...deltas), top = Math.max(...deltas);
   let base = 200;
   if (gameId === 'xapxam' && !info.some(x => x.white)) {
     // Bài lật từng chi: phản ứng theo từng chi rồi mới tới kết quả

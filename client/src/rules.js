@@ -93,8 +93,14 @@ export const RULES = {
 <li><b>Ù:</b> mọi lá đều vào phỏm, chỉ dư tối đa một lá để đánh; hoặc hạ và gửi xong thì hết sạch bài.</li>
 <li><b>Ù khan:</b> vừa chia xong mà không có phỏm, cũng không có cạ nào thì thắng ngay.</li>
 </ul>
+<h3>Điểm ăn</h3>
+<ul>
+<li>Ăn lá đầu được 1 điểm, lá thứ hai 2 điểm, lá thứ ba 4 điểm. Người bị ăn mất đúng số điểm đó.</li>
+<li>Ăn <b>cây chốt</b> luôn được 4 điểm, dù là lá ăn thứ mấy.</li>
+<li>Điểm ăn tính ngay khi ăn và giữ nguyên dù cuối ván ai thắng.</li>
+</ul>
 <h3>Tính điểm</h3>
-<p>Nhì trả 1, ba trả 2, bét trả 3, móm trả 4 điểm cho người về nhất. Bằng điểm thì ai hạ trước xếp trên. Có người ù thì mỗi người trả 5 điểm. Nếu bạn cho người kế tiếp ăn đủ 3 lá rồi họ ù, bạn <b>đền</b> thay cho cả làng.</p>`,
+<p>Nhì trả 1, ba trả 2, bét trả 3, móm trả 4 điểm cho người về nhất. Bằng điểm thì ai hạ trước xếp trên. Có người ù thì mỗi người trả 5 điểm. Nếu bạn cho người kế tiếp ăn đủ 3 lá rồi họ ù, bạn <b>đền</b> thay cho cả làng. Bàn 4 người thì đền 15 điểm, cộng điểm ăn 1 + 2 + 4 là mất 22 điểm.</p>`,
   },
   tan: {
     wiki: 'https://vi.wikipedia.org/wiki/B%C3%A0i_t%E1%BA%A5n',

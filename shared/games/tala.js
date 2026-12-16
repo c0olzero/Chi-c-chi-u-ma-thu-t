@@ -115,7 +115,7 @@ export function fromDeal(hands, deck, start, opts = {}) {
   const n = hands.length;
   const s = {
     n, opts, hands: hands.map(sortHand), deck, starter: start, turn: start, phase: 'discard', discards: hands.map(() => []), eaten: hands.map(() => []),
-    eatenFrom: hands.map(() => []), melds: [], laid: [], mom: [], last: null, over: false, result: null, events: [], eventN: 0,
+    eatenFrom: hands.map(() => []), side: hands.map(() => 0), melds: [], laid: [], mom: [], last: null, over: false, result: null, events: [], eventN: 0,
   };
   pushEvent(s, 'deal', null, '');
   if (opts.uKhan !== false) for (let d = 0; d < n; d++) {
@@ -130,6 +130,8 @@ export function fromDeal(hands, deck, start, opts = {}) {
  * Có người ăn thì lá rác được chuyển bù, nên cây chốt tự sang tay người khác.
  */
 export const isChot = (discards, seat) => discards.every((d, i) => d.length === (i === seat ? 2 : 3));
+/** Điểm ăn lá vừa đánh: lá đầu 1, lá thứ hai 2, lá thứ ba 4; cây chốt luôn 4. count: số lá người ăn đã ăn trước đó. */
+export const eatPoints = (discards, count) => (discards.every(d => d.length === 3) ? 4 : [1, 2, 4][count]);
 const finalTurn = (s, i) => s.discards[i].length === 3;
 const canU = (s, i) => {
   if (s.laid.includes(i)) return false;
@@ -148,7 +150,8 @@ function declareU(s, seat, how) {
   if (payer != null) notes.push({ seat: payer, text: 'cho ăn 3 lá, phải đền cả làng', to: seat });
   s.over = true;
   s.phase = 'over';
-  s.result = { title: how, order: [seat, ...s.hands.map((_, i) => i).filter(i => i !== seat)], deltas, tags: s.hands.map((_, i) => (i === seat ? 'Ù' : i === payer ? 'Đền' : 'Thua')), notes };
+  s.side.forEach((d, i) => { deltas[i] += d; });
+  s.result = { side: s.side, title: how, order: [seat, ...s.hands.map((_, i) => i).filter(i => i !== seat)], deltas, tags: s.hands.map((_, i) => (i === seat ? 'Ù' : i === payer ? 'Đền' : 'Thua')), notes };
   pushEvent(s, 'win', seat, 'Ù!');
 }
 
@@ -165,7 +168,8 @@ function finish(s) {
   });
   s.over = true;
   s.phase = 'over';
-  s.result = { title: 'về nhất', order, deltas, tags, notes: [] };
+  s.side.forEach((d, i) => { deltas[i] += d; });
+  s.result = { side: s.side, title: 'về nhất', order, deltas, tags, notes: [] };
   pushEvent(s, 'win', order[0], '');
 }
 
@@ -183,6 +187,9 @@ function apply(s, seat, a) {
     if (a?.type === 'eat') {
       const c = s.last?.card, from = s.last?.seat;
       if (!canEat(s.hands[seat], s.eaten[seat], c)) fail('Không ăn được lá này.');
+      const worth = eatPoints(s.discards, s.eaten[seat].length); // tính trước khi chuyển lá rác
+      s.side[seat] += worth;
+      s.side[from] -= worth;
       s.discards[from] = s.discards[from].filter(x => x !== c);
       // Bù lá cho người bị ăn để số lá rác của mọi người vẫn đều ("né hạ")
       if (s.starter !== from && s.discards[s.starter].length > s.discards[from].length) s.discards[from].push(s.discards[s.starter].pop());
@@ -191,7 +198,7 @@ function apply(s, seat, a) {
       s.eaten[seat].push(c);
       s.eatenFrom[seat].push(from);
       s.last = null;
-      pushEvent(s, 'eat', seat, 'Ăn ' + label(c), { from, count: s.eaten[seat].length });
+      pushEvent(s, 'eat', seat, `Ăn ${label(c)}, +${worth}`, { from, count: s.eaten[seat].length, points: worth });
     } else if (a?.type === 'draw') {
       if (!s.deck.length) return finish(s);
       s.hands[seat] = [...s.hands[seat], s.deck.pop()];
@@ -256,7 +263,7 @@ export function discardError(hand, eaten, card) {
 }
 
 const view = (s, seat) => ({
-  n: s.n, opts: s.opts, seat, hand: seat >= 0 ? s.hands[seat] : [], counts: s.hands.map(h => h.length), eaten: s.eaten, discards: s.discards, melds: s.melds,
+  n: s.n, opts: s.opts, seat, hand: seat >= 0 ? s.hands[seat] : [], counts: s.hands.map(h => h.length), eaten: s.eaten, side: s.side, discards: s.discards, melds: s.melds,
   deckCount: s.deck.length, phase: s.phase, laid: s.laid, mom: s.mom, turn: s.over ? -1 : s.turn, last: s.last, finalTurn: seat >= 0 && finalTurn(s, seat),
   canEat: !s.over && s.phase === 'draw' && s.turn === seat && canEat(s.hands[seat], s.eaten[seat], s.last?.card),
   canU: !s.over && s.turn === seat && s.phase !== 'draw' && canU(s, seat),

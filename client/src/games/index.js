@@ -112,7 +112,7 @@ const taLa = {
     const { v } = t, next = (v.seat + 1) % v.n;
     if (v.turn !== v.seat || v.phase !== 'discard' || v.canU || !TA.isChot(v.discards, v.seat)) return null;
     const name = t.name(next);
-    return { title: 'CÂY CHỐT HẠ', text: v.n > 2 && v.eaten[next].length === 2 ? `${name} đã ăn 2 lá của bạn. Ăn thêm lá này rồi ù là bạn đền cả làng!` : `Đánh cẩn thận, đừng để ${name} ăn lá này!` };
+    return { title: 'CÂY CHỐT HẠ', text: v.n > 2 && v.eaten[next].length === 2 ? `${name} đã ăn 2 lá của bạn. Ăn thêm lá này là bạn mất 4 điểm, họ ù thì đền cả làng!` : `Đánh cẩn thận, để ${name} ăn lá này là mất 4 điểm!` };
   },
   /** Màn kết quả lớn cuối ván. */
   finale(t) {
@@ -175,7 +175,7 @@ const taLa = {
     const { v } = t, found = focusMelds(t);
     if (found.length) return `Phỏm với ${label(taLa.focus(t))}: ${found.map(m => TA.sortHand(m).map(label).join(' ')).join(' hoặc ')}`;
     if (v.turn !== v.seat) return turnText(t);
-    if (v.phase === 'draw') return v.canEat && t.visible ? `Ăn được ${label(v.last.card)}!` : v.last ? `Ăn ${label(v.last.card)} hay bốc?` : 'Bốc một lá';
+    if (v.phase === 'draw') return v.canEat && t.visible ? `Ăn được ${label(v.last.card)}, +${TA.eatPoints(v.discards, v.eaten[v.seat].length)} điểm!` : v.last ? `Ăn ${label(v.last.card)} hay bốc?` : 'Bốc một lá';
     const ways = t.visible ? layWays(t) : [], way = layNow(t, ways);
     if (ways.length > 1) {
       const text = cs => cs.map(label).join(' ');

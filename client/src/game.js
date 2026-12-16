@@ -411,7 +411,7 @@ export class GameView {
       }
       const acting = !v.over && (v.turn === i || (v.turn === -1 && this.isActing(i)));
       el.name.textContent = pl.name + (i === v.seat ? ' (bạn)' : '');
-      el.score.textContent = total(pl.score);
+      el.score.textContent = total(pl.score + (v.over ? 0 : v.side?.[i] ?? 0)); // Tá lả: điểm ăn tính ngay trong ván
       el.tag.textContent = pl.away ? 'Mất kết nối' : v.over && this.resultOpen ? fmt(v.result.deltas[i]) : this.p.seat(this, i) || '';
       el.tag.hidden = !el.tag.textContent;
       el.root.className = `plate${acting ? ' acting' : ''}${this.rel(i) === 0 ? ' home' : ''}${pl.away ? ' away' : ''}`;
@@ -515,7 +515,7 @@ export class GameView {
         h('ol', r.order.map(i => {
           const [place, pts] = r.tags[i].split(' · ');
           return h(`li${i === seat ? '.me' : ''}`,
-            h('span.who', h('b', who(i)), h('small', pts ? `${place}, còn ${pts}` : place)),
+            h('span.who', h('b', who(i)), h('small', [place, pts && `còn ${pts}`, r.side?.[i] && `điểm ăn ${fmt(r.side[i])}`].filter(Boolean).join(', '))),
             h(`span.delta.${r.deltas[i] > 0 ? 'up' : r.deltas[i] < 0 ? 'down' : 'zero'}`, fmt(r.deltas[i])),
             h('span.sum', total(P[i].score)));
         }))),
