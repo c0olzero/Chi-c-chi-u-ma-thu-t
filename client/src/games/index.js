@@ -76,6 +76,25 @@ const ownEaten = (v, i) => v.eaten[i].filter(c => !v.melds.some(m => m.cards.inc
 const myEaten = v => (v.seat < 0 ? [] : v.eaten[v.seat].filter(c => v.hand.includes(c)));
 /** Phỏm ghép được với cây ăn đang rê chuột hoặc đang chọn. Không hiện khi đang che bài. */
 const focusMelds = t => { const c = taLa.focus(t); return c == null ? [] : TA.meldsWith(t.v.hand, myEaten(t.v), c); };
+/** Các cách hạ phỏm lúc này; cách đang xem là cách sẽ hạ. */
+const layWays = t => {
+  const { v } = t;
+  if (v.over || v.seat < 0 || v.turn !== v.seat || v.canU || !(v.phase === 'ha' || (v.phase === 'discard' && v.laid.includes(v.seat)))) return [];
+  return TA.layouts(v.hand, myEaten(v), v.melds);
+};
+const layNow = (t, ways = layWays(t)) => ways.find(w => w.key === t.layKey) ?? ways[0];
+const layAct = t => ({ type: 'ha', key: layNow(t)?.key });
+/** Nút xoay phỏm, chỉ có khi hạ được nhiều cách. */
+const turnBtn = t => {
+  const ways = layWays(t);
+  return ways.length > 1 && {
+    label: 'Xoay phỏm', icon: 'turn', key: 'X', run: () => {
+      const next = ways[(ways.indexOf(layNow(t, ways)) + 1) % ways.length];
+      t.layKey = next.key;
+      t.setOrder([...next.melds.flat(), ...TA.sortHand(next.dead)]);
+    },
+  };
+};
 const sameRank = m => rank(m[0]) === rank(m[1]);
 const taLa = {
   tag: (t, c) => (myEaten(t.v).includes(c) ? 'Cây ăn' : ''),
@@ -124,7 +143,7 @@ const taLa = {
     { label: 'Theo chất', fn: h => [...h].sort((a, b) => suit(a) - suit(b) || rank(a) - rank(b)) },
   ],
   items(t) {
-    const { v } = t, out = deckStack(v.deckCount, -0.65, -0.75), eaten = myEaten(v), melds = focusMelds(t), lit = melds.flat();
+    const { v } = t, out = deckStack(v.deckCount, -0.65, -0.75), eaten = myEaten(v), focus = focusMelds(t), melds = focus.length ? focus : (t.visible && layNow(t)?.melds) || [], lit = melds.flat();
     const mark = c => (eaten.includes(c) ? 'an' : lit.includes(c) ? (sameRank(melds.find(m => m.includes(c))) ? 'bo' : 'sanh') : null);
     const canGrab = v.turn === v.seat && v.phase === 'draw' && !v.over;
     for (let i = 0; i < v.n; i++) {
@@ -134,7 +153,7 @@ const taLa = {
         const n = v.counts[i] - (v.over ? 0 : keep.length);
         out.push(...otherHand(t, i, { count: n, kx: 8.2, kz: 5.3, sideZ: melds.length ? 0.6 + melds.length * 0.75 : 0 }));
         if (!v.over) out.push(...row(keep, { ...at(t, i, side ? 6.5 : 6.2, 3.9), s: 0.95, gap: 0.5, zone: 'eaten' }));
-      } else out.push(...(v.over ? row(t.order, { x: 0, z: 4.3, s: 1.1, zone: 'me' }) : myHand(t, c => lit.length && !lit.includes(c), mark)));
+      } else out.push(...(v.over ? row(t.order, { x: 0, z: 4.3, s: 1.1, zone: 'me' }) : myHand(t, c => (focus.length || v.phase === 'ha') && lit.length && !lit.includes(c), mark)));
       const widths = melds.map(m => (m.cards.length - 1) * 0.4 + 1.25), total = widths.reduce((s, w) => s + w, 0);
       let off = -total / 2;
       const p = side ? { x: Math.sin(a) * 5.9, z: -0.4 } : { x: Math.sin(a) * 6.3, z: below ? 2.75 : Math.cos(a) * 3.75 };
@@ -153,6 +172,11 @@ const taLa = {
     if (found.length) return `Phỏm với ${label(taLa.focus(t))}: ${found.map(m => TA.sortHand(m).map(label).join(' ')).join(' hoặc ')}`;
     if (v.turn !== v.seat) return turnText(t);
     if (v.phase === 'draw') return v.canEat && t.visible ? `Ăn được ${label(v.last.card)}!` : v.last ? `Ăn ${label(v.last.card)} hay bốc?` : 'Bốc một lá';
+    const ways = t.visible ? layWays(t) : [], way = layNow(t, ways);
+    if (ways.length > 1) {
+      const text = cs => cs.map(label).join(' ');
+      return `Cách ${ways.indexOf(way) + 1}/${ways.length}: ${way.melds.map(m => text(TA.sortHand(m))).join(' và ')}. Rác ${way.rac} điểm${way.sends.length ? `, gửi được ${text(way.sends.map(x => x.card))}` : ''}`;
+    }
     if (v.phase === 'ha') return 'Vòng cuối: hạ phỏm trước khi đánh';
     if (v.finalTurn && sendable(t).length && t.visible) return 'Bạn có thể gửi bài, rồi đánh lá cuối';
     const c = [...t.sel][0];
@@ -166,10 +190,11 @@ const taLa = {
       { label: 'Ăn', key: 'E', primary: v.canEat, disabled: !v.canEat, run: () => t.act({ type: 'eat' }) },
       { label: 'Bốc', key: 'B', primary: !v.canEat, run: () => t.act({ type: 'draw' }) },
     ];
-    if (v.phase === 'ha') return [u || { label: 'Hạ phỏm', key: 'Enter', primary: true, run: () => t.act({ type: 'ha' }) }];
+    if (v.phase === 'ha') return u ? [u] : [turnBtn(t), { label: 'Hạ phỏm', key: 'Enter', primary: true, run: () => t.act(layAct(t)) }];
     const laid = v.laid.includes(v.seat);
     return [
-      laid && TA.arrange(v.hand)?.melds.length > 0 && { label: 'Hạ thêm phỏm', run: () => t.act({ type: 'ha' }) },
+      turnBtn(t),
+      laid && layNow(t) && { label: 'Hạ thêm phỏm', run: () => t.act(layAct(t)) },
       laid && sendable(t).length > 0 && { label: 'Gửi bài', key: 'G', run: () => t.act({ type: 'gui', card: sendable(t).includes(c) ? c : sendable(t)[0] }) },
       { label: 'Gợi ý', icon: 'bulb', run: () => t.hint() },
       { label: 'Đánh', key: 'Enter', primary: !u, disabled: c == null || !!TA.discardError(v.hand, v.eaten[v.seat], c), run: () => t.act({ type: 'discard', card: c }) },

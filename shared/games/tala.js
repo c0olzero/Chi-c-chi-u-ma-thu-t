@@ -42,6 +42,56 @@ export function arrange(hand, eaten = []) {
   return best;
 }
 
+/**
+ * Gửi hết những lá gửi được, chọn chỗ gửi sao cho còn ít điểm nhất.
+ * left: rác còn lại; points: điểm sau khi đánh nốt lá lớn nhất; sends: thứ tự gửi.
+ */
+export function bestSends(melds, dead) {
+  for (const card of dead) {
+    const targets = sendTargets(melds, card);
+    if (!targets.length) continue;
+    const rest = without(dead, [card]);
+    return targets.map(meld => {
+      const r = bestSends(melds.map((m, i) => (i === meld ? { ...m, cards: [...m.cards, card] } : m)), rest);
+      return { ...r, sends: [{ card, meld }, ...r.sends] };
+    }).reduce((a, b) => (b.points < a.points ? b : a));
+  }
+  return { left: dead, points: pts(dead) - Math.max(0, ...dead.map(rank)), sends: [] };
+}
+
+/** Hai dây nối liền nhau thì tách chỗ nào cũng như nhau, nên gộp lại khi so sánh. */
+function shapeOf(melds) {
+  const out = [], runs = [];
+  for (const m of melds) (suit(m[0]) === suit(m[1]) ? runs : out).push(m);
+  runs.sort((a, b) => a[0] - b[0]);
+  for (const m of runs) {
+    const before = out.find(x => suit(x[0]) === suit(x[1]) && isMeld([...x, ...m]));
+    if (before) before.push(...m); else out.push([...m]);
+  }
+  return out.map(m => sortHand(m).join()).sort().join('|');
+}
+
+/**
+ * Mọi cách hạ phỏm khác nhau, cách tốt nhất (tính cả gửi bài vào các phỏm trên bàn) đứng đầu.
+ * Bỏ những cách để thừa lá mà cách khác hạ được. Mỗi cách: { key, melds, dead, points, sends }.
+ */
+export function layouts(hand, eaten = [], table = []) {
+  const melds = allMelds(hand).filter(m => m.filter(c => eaten.includes(c)).length <= 1), found = new Map();
+  const rec = (from, left, used) => {
+    if (used.length && eaten.every(c => !left.includes(c))) {
+      const shape = shapeOf(used), old = found.get(shape);
+      if (!old || used.length < old.melds.length) found.set(shape, { melds: used, dead: left });
+    }
+    for (let i = from; i < melds.length; i++) if (melds[i].every(c => left.includes(c))) rec(i + 1, without(left, melds[i]), [...used, melds[i]]);
+  };
+  rec(0, sortHand(hand), []);
+  const all = [...found.values()];
+  return all.filter(a => !all.some(b => b.dead.length < a.dead.length && b.dead.every(c => a.dead.includes(c)))).map(a => {
+    const { points, sends } = bestSends([...table, ...a.melds.map(cards => ({ cards }))], a.dead);
+    return { key: a.melds.map(m => m.join()).sort().join('|'), melds: a.melds, dead: a.dead, rac: pts(a.dead), points, sends };
+  }).sort((a, b) => a.points - b.points || a.rac - b.rac || a.dead.length - b.dead.length || (a.key < b.key ? -1 : 1));
+}
+
 /** Mọi phỏm (dài nhất có thể) ghép được với một lá đã ăn mà không phá phỏm của lá ăn khác. */
 export function meldsWith(hand, eaten, card) {
   const others = eaten.filter(c => c !== card && hand.includes(c));
@@ -152,7 +202,9 @@ function apply(s, seat, a) {
   if (a?.type === 'ha') {
     if (!finalTurn(s, seat)) fail('Chưa đến lúc hạ bài.');
     const own = s.eaten[seat].filter(c => s.hands[seat].includes(c));
-    const r = arrange(s.hands[seat], own);
+    const ways = layouts(s.hands[seat], own, s.melds);
+    const r = a.key == null ? ways[0] ?? { melds: [], dead: s.hands[seat] } : ways.find(w => w.key === a.key);
+    if (!r) fail('Không hạ được theo cách này.');
     if (laid && !r.melds.length) fail('Không có phỏm mới để hạ.');
     r.melds.forEach(m => s.melds.push({ owner: seat, cards: sortHand(m) }));
     s.hands[seat] = r.dead;
@@ -172,7 +224,7 @@ function apply(s, seat, a) {
     if (!s.hands[seat].includes(a.card)) fail('Bạn không có lá bài này.');
     const t = sendTargets(s.melds, a.card);
     if (!t.length) fail('Không gửi được lá này.');
-    const m = s.melds[t.includes(a.meld) ? a.meld : t[0]];
+    const m = s.melds[t.includes(a.meld) ? a.meld : bestSends(s.melds, s.hands[seat]).sends.find(x => x.card === a.card)?.meld ?? t[0]];
     m.cards = sortHand([...m.cards, a.card]);
     s.hands[seat] = without(s.hands[seat], [a.card]);
     pushEvent(s, 'play', seat, 'Gửi ' + label(a.card), { owner: m.owner });

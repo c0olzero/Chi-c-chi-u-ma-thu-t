@@ -150,6 +150,38 @@ test('Tá lả: xếp phỏm, ăn, ù, gửi', () => {
   assert.deepEqual(s.result.deltas, [5, -5]);
 });
 
+test('Tá lả: xoay phỏm', () => {
+  const ways = (hand, eaten = '', table = []) => TA.layouts(parse(hand), parse(eaten), table.map(m => ({ cards: parse(m) })));
+  const show = w => w.melds.map(m => TA.sortHand(m).map(label).join(' ')).sort().join(' | ');
+  // Hai phỏm cùng cần 2♥: chỉ chọn được một
+  assert.deepEqual(ways('A♠ A♣ 2♣ 2♦ 2♥ 3♦ 3♥ 4♣ 4♥').map(show).sort(), ['2♣ 2♦ 2♥', '2♥ 3♥ 4♥']);
+  assert.equal(ways('A♠ 5♣ 9♦').length, 0);
+  assert.equal(ways('4♥ 5♥ 6♥ 7♥ 8♥ 9♥ K♠').length, 1); // tách một dây dài không tính là cách khác
+  assert.equal(ways('3♥ 4♥ 5♥ 6♥ 7♥ 8♥ 9♥ K♠', '3♥ 9♥').length, 1);
+  assert.equal(ways('3♠ 3♣ 3♦ 4♠ 4♣ 4♦ 5♠ 5♣ 5♦').length, 2); // ba phỏm ngang hoặc ba phỏm dọc
+  assert.deepEqual(ways('5♠ 5♣ 5♥ 6♥ 7♥ K♠', '5♠').map(show), ['5♠ 5♣ 5♥']); // lá ăn phải nằm trong phỏm
+  // Tính cả gửi: hạ 5 5 5 rồi gửi 7♥, 6♥ hơn hạ 5♥ 6♥ 7♥
+  assert.equal(show(ways('5♠ 5♣ 5♥ 6♥ 7♥ K♠')[0]), '5♥ 6♥ 7♥');
+  const best = ways('5♠ 5♣ 5♥ 6♥ 7♥ K♠', '', ['8♥ 9♥ 10♥'])[0];
+  assert.equal(show(best), '5♠ 5♣ 5♥');
+  assert.deepEqual([best.points, best.sends.map(x => label(x.card))], [0, ['7♥', '6♥']]);
+
+  const start = () => {
+    const hands = ['A♠ A♣ 2♣ 2♦ 2♥ 3♦ 3♥ 4♣ 4♥ 8♦', '6♠ 7♣ 9♠ 10♣ J♦ Q♠ K♣ 6♦ 8♠'].map(parse);
+    const s = TA.fromDeal(hands, fullDeck().filter(c => !hands.flat().includes(c)), 0, { uKhan: false });
+    s.discards[0] = [50, 51, 49]; // đã đánh ba lá
+    s.phase = 'ha';
+    return s;
+  };
+  for (const w of ways('A♠ A♣ 2♣ 2♦ 2♥ 3♦ 3♥ 4♣ 4♥ 8♦')) {
+    const s = start();
+    TA.taLa.apply(s, 0, { type: 'ha', key: w.key });
+    assert.equal(show({ melds: s.melds.map(m => m.cards) }), show(w));
+    assert.equal(s.hands[0].length, 7);
+  }
+  for (const key of ['0,1,2', '', {}, 5]) assert.throws(() => TA.taLa.apply(start(), 0, { type: 'ha', key }), /cách này/);
+});
+
 test('Tá lả 4 người: nọc vừa hết sau 4 vòng dù có ăn bài', () => {
   const rng = seeded(11);
   let eaten = 0;

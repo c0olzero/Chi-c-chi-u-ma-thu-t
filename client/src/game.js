@@ -112,6 +112,7 @@ export class GameView {
     if (first) {
       this.sel.clear(); this.peek.clear(); this.hovered = null;
       this.sortMode = 0;
+      this.layKey = null;
       this.seen = 0;
       this.closeResult();
       this.closeMuck();

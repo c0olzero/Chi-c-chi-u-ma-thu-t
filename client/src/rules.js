@@ -83,7 +83,8 @@ export const RULES = {
 <h3>Hạ và gửi</h3>
 <ul>
 <li><b>Cây chốt hạ</b> là lá rác thứ ba, lá cuối cùng bạn đánh trước khi hạ. Trò chơi nhắc bạn khi tới lá này, vì người kế tiếp vẫn có thể ăn.</li>
-<li>Ở lượt đánh cuối, bạn phải <b>hạ phỏm</b> trước khi đánh. Trò chơi tự chọn cách hạ còn ít điểm nhất.</li>
+<li>Ở lượt đánh cuối, bạn phải <b>hạ phỏm</b> trước khi đánh. Trò chơi gợi ý cách hạ còn ít điểm nhất, tính cả những lá gửi được.</li>
+<li>Nếu bài ghép được nhiều cách, bấm <b>Xoay phỏm</b> (phím X) để xem lần lượt từng cách, rồi hạ cách bạn chọn.</li>
 <li>Hạ xong, bạn được <b>gửi</b> lá rác vào các phỏm đang có trên bàn. Người hạ sau có lợi vì gửi được nhiều hơn.</li>
 <li>Không có phỏm nào là <b>móm</b>: xếp cuối và không được gửi.</li>
 </ul>
