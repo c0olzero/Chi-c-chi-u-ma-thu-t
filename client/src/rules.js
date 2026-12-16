@@ -76,7 +76,7 @@ export const RULES = {
 </dl>
 <h3>Cách đi</h3>
 <ul>
-<li>Người có 10 lá đánh một lá. Người kế tiếp được <b>ăn</b> lá đó nếu ghép ngay thành phỏm, không thì <b>bốc</b> từ nọc, rồi đánh ra một lá.</li>
+<li>Người có 10 lá đánh một lá. Người kế tiếp được <b>ăn</b> lá đó nếu ghép ngay thành phỏm, không thì <b>bốc</b> từ nọc, rồi đánh ra một lá. Bấm thẳng vào lá vừa đánh để ăn, bấm vào nọc để bốc.</li>
 <li>Mỗi phỏm chỉ chứa một lá ăn. Không được đánh lá đã ăn hoặc lá đang giữ phỏm đó.</li>
 <li>Ván kết thúc khi mỗi người đánh đủ 4 lá. Khi có người ăn, lá rác được chuyển để bù cho người bị ăn, nên thứ tự hạ bài thay đổi và có thể thêm vòng.</li>
 </ul>

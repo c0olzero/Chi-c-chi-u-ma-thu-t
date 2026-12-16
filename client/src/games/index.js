@@ -4,6 +4,7 @@
 //   items(t) → danh sách lá cho sân khấu;  status(t) → dòng trạng thái;  actions(t) → nút bấm;  seat(t, i) → chú thích ghế
 //   drop(t, lá[]) → thao tác khi kéo bài ra giữa bàn, hoặc câu báo lỗi;  take(t, lá) → kéo lá trên bàn về tay
 //   muck(t) → { cards, trump, at } chồng bài bỏ mở ra xem được, at là chỗ đặt trên bàn
+//   table(t, tên vùng) → thao tác khi bấm vào vùng có `tap` trên bàn, hoặc câu báo lỗi
 //   tag(t, lá) → nhãn gắn trên lá;  focus(t) → lá đang được soi (rê chuột), đổi thì vẽ lại
 import { label, rank, suit, SUIT_NAMES, SUIT_CHARS } from '@shared/cards.js';
 import * as TL from '@shared/games/tienlen.js';
@@ -123,6 +124,8 @@ const taLa = {
     return { title: place, text: place === 'Móm' ? 'Không có phỏm nào' : '', mood: place === 'Nhất' ? 'good' : place === 'Bét' || place === 'Móm' ? 'bad' : 'even' };
   },
   take: (t, c) => (t.v.turn !== t.v.seat || t.v.phase !== 'draw' || t.v.last?.card !== c ? null : t.v.canEat ? { type: 'eat' } : 'Không ăn được lá này'),
+  /** Bấm vào nọc để bốc, bấm vào lá vừa đánh để ăn. */
+  table: (t, name) => (name === 'deck' ? (t.v.turn === t.v.seat && t.v.phase === 'draw' ? { type: 'draw' } : null) : taLa.take(t, t.v.last?.card)),
   select: 'single',
   sorts: [
     {
@@ -145,7 +148,8 @@ const taLa = {
   items(t) {
     const { v } = t, out = deckStack(v.deckCount, -0.65, -0.75), eaten = myEaten(v), focus = focusMelds(t), melds = focus.length ? focus : (t.visible && layNow(t)?.melds) || [], lit = melds.flat();
     const mark = c => (eaten.includes(c) ? 'an' : lit.includes(c) ? (sameRank(melds.find(m => m.includes(c))) ? 'bo' : 'sanh') : null);
-    const canGrab = v.turn === v.seat && v.phase === 'draw' && !v.over;
+    const canGrab = v.seat >= 0 && v.turn === v.seat && v.phase === 'draw' && !v.over;
+    if (canGrab) for (const c of out) c.tap = 'deck';
     for (let i = 0; i < v.n; i++) {
       const me = i === v.seat, a = angle(t, i), side = Math.abs(Math.sin(a)) > 0.8, below = Math.cos(a) > 0.5;
       const keep = ownEaten(v, i), melds = v.melds.filter(m => m.owner === i);
@@ -163,7 +167,7 @@ const taLa = {
         out.push(...row(m.cards, { ...pos, s: 1, gap: 0.4, zone: 'meld', from: 'hand:' + i, y: 0.03 }));
       });
       const d = side ? { x: Math.sin(a) * 3.2, z: -0.7 } : { x: below ? 0 : Math.sin(a) * 3.9, z: below ? 1.15 : Math.cos(a) * 2.3 - (v.n === 3 ? 0.6 : 0) };
-      out.push(...row(v.discards[i], { ...d, s: 1.2, gap: side ? 0.48 : 0.66, zone: 'discard', from: 'hand:' + i }).map(x => ({ ...x, dim: v.last && x.card !== v.last.card && !v.over, grab: canGrab && x.card === v.last?.card })));
+      out.push(...row(v.discards[i], { ...d, s: 1.2, gap: side ? 0.48 : 0.66, zone: 'discard', from: 'hand:' + i }).map(x => ({ ...x, dim: v.last && x.card !== v.last.card && !v.over, ...(canGrab && x.card === v.last?.card && { grab: true, tap: 'last' }) })));
     }
     return out;
   },

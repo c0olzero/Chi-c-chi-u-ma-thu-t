@@ -425,6 +425,12 @@ export class Stage {
         if (d.moved) { this.look.to = -POV.turn * Math.tanh(((dx / this.w) * across * 1.5) / POV.turn); el.style.cursor = 'grabbing'; }
         return;
       }
+      if (d.table && !d.table[1].grab && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 9) {
+        // Kéo từ chỗ chỉ bấm được (nọc, bài bỏ) thì không tính là bấm; đang ngồi vào bàn thì thành ngoảnh nhìn
+        if (this.poseTo.pov) d.turn = true;
+        d.moved = true;
+        return;
+      }
       if (!this.dragging && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 9 && this.handlers.onDrop) {
         const cards = d.h ? this.handlers.group?.(d.h.card) || [d.h.card] : [];
         const group = d.table ? (d.table[1].grab ? [{ c: d.table[0] }] : []) : this.items.filter(([, it]) => it.hand && cards.includes(it.card)).map(([c, it]) => ({ c, home: this.homes.find(h => h.card === it.card) }));
@@ -461,7 +467,7 @@ export class Stage {
           if (target) on.onDrop?.(g.cards, target.card, u > target.u ? 1 : 0, Math.hypot(target.u - u, target.v - v) < target.h * 1.1);
         }
         this.layout();
-      } else if (done) { if (d.h) on.onTap?.(d.h.card); else if (d.table[1].tap) on.onTable?.(d.table[1].tap); else on.onEmpty?.(); }
+      } else if (done) { if (d.h) on.onTap?.(d.h.card); else if (d.moved) return; else if (d.table[1].tap) on.onTable?.(d.table[1].tap); else on.onEmpty?.(); }
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);

@@ -34,7 +34,7 @@ export class GameView {
       onDrop: (cards, target, after, close) => this.drop(cards, target, after, close),
       onPlay: (c, cards) => this.dropPlay(cards),
       onTake: c => this.dropTake(c),
-      onTable: name => { if (name === 'muck') this.openMuck(); },
+      onTable: name => (name === 'muck' ? this.openMuck() : this.tapTable(name)),
       onEmpty: () => { if (this.p?.select !== 'swap' && this.sel.size) { this.sel.clear(); this.refresh(); } },
       onResize: () => this.place(),
     };
@@ -214,6 +214,15 @@ export class GameView {
   dropTake(card) {
     const a = this.p.take?.(this, card);
     if (typeof a === 'string') toast(a, 'bad'); else if (a) this.act(a);
+  }
+
+  /** Bấm vào nọc hoặc lá bài trên bàn. Chơi mạng thì bấm đúp cũng chỉ gửi một lần. */
+  tapTable(name) {
+    const a = this.p.table?.(this, name);
+    if (typeof a === 'string') return toast(a, 'bad');
+    if (!a || this.tapped === this.view) return;
+    this.tapped = this.view;
+    this.act(a);
   }
 
   /** Vùng thả trên bàn, hiện khi đang kéo. */
