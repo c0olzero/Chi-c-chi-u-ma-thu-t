@@ -1,0 +1,54 @@
+# Chiếu bài Ma Thuật
+
+Game bài Việt Nam chạy trên trình duyệt, nhìn từ trên xuống trong không gian 3D: Tiến lên miền Nam, Tiến lên miền Bắc, Tá lả, Tấn, Ba cây, Binh xập xám. Chơi với máy, hoặc với bạn bè qua LAN và Internet, không cần đăng ký.
+
+## Chạy
+
+Cần [Node.js](https://nodejs.org) 20 trở lên.
+
+- **Windows:** bấm đúp `Choi.bat`.
+- **Lệnh:** `npm install`, `npm run build`, rồi `npm start` và mở http://localhost:3000.
+
+**Chơi LAN:** chỉ cần một máy chạy chương trình. Các máy khác mở địa chỉ hiện trong mục *Chơi mạng* (ví dụ `http://192.168.1.24:3000`). Lần đầu Windows hỏi tường lửa, chọn cho phép mạng riêng (Private).
+
+**Chơi qua Internet:** đưa thư mục này lên máy chủ Node.js bất kỳ có hỗ trợ WebSocket. Lệnh dựng `npm run build`, lệnh chạy `npm start`, cổng lấy từ biến `PORT`. Xới nằm trong bộ nhớ nên chỉ chạy một tiến trình; khởi động lại là mất xới.
+
+## Phát triển
+
+- `npm run dev`: chạy kèm tự nạp lại mã giao diện.
+- `npm test`: kiểm tra luật chơi, máy tự đánh hàng loạt ván, và chơi mạng.
+
+| Thư mục | Nội dung |
+|---|---|
+| `shared/games/` | Luật và máy chơi của từng trò, dùng chung cho trình duyệt và máy chủ |
+| `shared/table.js` | Một bàn chơi: ván, điểm, đồng hồ, lượt của máy |
+| `server/` | Xới chơi và kết nối mạng. Máy chủ giữ bài, mỗi người chỉ nhận bài của mình |
+| `client/src/stage.js` | Sân khấu 3D |
+| `client/src/games/` | Cách bày bài và nút bấm của từng trò |
+| `client/src/art/` | Mặt bài, lưng bài, mặt bàn |
+
+### Đổi biểu tượng trò chơi
+
+Thay tệp trong `client/public/icons/` (hình vuông, nền trong suốt). Muốn dùng PNG thì sửa đường dẫn trong `client/src/art/icons.js`.
+
+### Thêm mẫu bài
+
+Mở `client/src/art/cards.js`, thêm một mục vào `FACES` (mặt bài) hoặc `BACKS` (lưng bài). Mẫu mới tự hiện trong Tuỳ chọn. Dùng ảnh thì đặt tệp vào `client/public/`:
+
+```js
+{ id: 'cua-toi', name: 'Của tôi', image: ({ rank, suit }) => `/mat-bai/cua-toi/${rank}-${suit}.png` } // rank 1–13, suit: 0♠ 1♣ 2♦ 3♥
+{ id: 'lung-cua-toi', name: 'Lưng của tôi', image: () => '/lung-bai/cua-toi.png' }
+```
+
+Ảnh nên có tỉ lệ 512×716. Mặt bàn thêm tương tự ở `client/src/art/tables.js`.
+
+### Thêm trò chơi
+
+1. Viết luật ở `shared/games/` với `create`, `apply`, `actors`, `view`, `bot`, `timeout` (xem `bacay.js`, ngắn nhất), rồi đăng ký trong `shared/games/index.js`.
+2. Thêm cách bày bàn ở `client/src/games/index.js` và luật ở `client/src/rules.js`.
+
+Bộ kiểm thử tự chạy trò mới: chơi hết ván, tổng điểm bằng 0, không lộ bài.
+
+## Nguồn
+
+Luật soạn theo Wikipedia tiếng Việt (CC BY-SA). Tranh J, Q, K từ [Vector Playing Cards](https://github.com/notpeter/Vector-Playing-Cards) (phạm vi công cộng). Phông chữ Be Vietnam Pro (OFL).

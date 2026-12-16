@@ -1,0 +1,25 @@
+{
+  "name": "chieu-bai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Game bài Việt Nam: Tiến lên, Tá lả, Tấn, Ba cây, Binh xập xám",
+  "scripts": {
+    "dev": "node server/index.js --dev",
+    "build": "vite build client",
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "three": "^0.187.0",
+    "vite": "^8.4.4",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.2.0"
+  }
+}

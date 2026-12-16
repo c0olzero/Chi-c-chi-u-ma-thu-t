@@ -1,0 +1,504 @@
+// Màn chơi: nhận trạng thái từ bàn (nội bộ hoặc mạng), bày bài lên sân khấu và vẽ phần điều khiển.
+import { getGame } from '@shared/games/index.js';
+import { PRESENTERS } from './games/index.js';
+import { RX, RZ } from './stage.js';
+import { h, icon, toast } from './dom.js';
+import { SUIT_CHARS, SUIT_NAMES, make, rankChar } from '@shared/cards.js';
+import { settings, set, onSettings } from './settings.js';
+import { sound } from './sound.js';
+import { confetti } from './confetti.js';
+
+const PANEL_W = 360;
+const fmt = d => (d > 0 ? '+' : d < 0 ? '−' : '') + String(Math.abs(d)).replace('.', ',');
+const total = d => (d < 0 ? '−' : '') + String(Math.abs(d)).replace('.', ',');
+
+export class GameView {
+  /** link: { act(action), next(), leave(), canNext(), isNet } */
+  constructor(stage, root, link) {
+    Object.assign(this, { stage, root, link });
+    this.sel = new Set();
+    this.peek = new Set();
+    this.order = [];
+    this.plates = new Map();
+    this.seen = 0;
+    this.sortMode = 0;
+    this.build();
+    stage.handlers = {
+      onTap: c => this.tap(c),
+      onHover: c => this.hover(c),
+      group: c => (this.p?.select === 'multi' && this.sel.has(c) ? this.order.filter(x => this.sel.has(x)) : [c]),
+      onDrag: d => this.dragHint(d),
+      onDrop: (cards, target, after, close) => this.drop(cards, target, after, close),
+      onPlay: (c, cards) => this.dropPlay(cards),
+      onTake: c => this.dropTake(c),
+      onTable: name => { if (name === 'muck') this.openMuck(); },
+      onEmpty: () => { if (this.p?.select !== 'swap' && this.sel.size) { this.sel.clear(); this.refresh(); } },
+      onResize: () => this.place(),
+    };
+    this.keys = e => this.key(e);
+    this.blur = () => this.reveal(false);
+    addEventListener('keydown', this.keys);
+    addEventListener('keyup', this.keys);
+    addEventListener('blur', this.blur);
+    document.addEventListener('visibilitychange', this.blur);
+    this.unsub = onSettings(p => { if ('cover' in p) this.refresh(); });
+    this.clock = setInterval(() => this.tick(), 250);
+    this.applyPose();
+  }
+
+  destroy() {
+    removeEventListener('keydown', this.keys);
+    removeEventListener('keyup', this.keys);
+    removeEventListener('blur', this.blur);
+    document.removeEventListener('visibilitychange', this.blur);
+    this.unsub();
+    clearInterval(this.clock);
+    clearTimeout(this.overTimer);
+    this.stopConfetti?.();
+    this.stage.handlers = {};
+    this.stage.setItems([], true);
+    this.root.replaceChildren();
+    this.root.hidden = true;
+  }
+
+  applyPose() {
+    const wide = innerWidth / innerHeight > 1.15, open = this.sidePanel && innerWidth > 900;
+    this.stage.setPose(wide ? { elev: 66, span: 14, tz: 0.75 } : { elev: 80, span: 15, tz: 4.2, fit: 0.9 }, open ? -PANEL_W : 0);
+  }
+
+  // ───────── Dữ liệu cho phần bày bàn ─────────
+  get v() { return this.view.g; }
+  /** Kết quả ở bảng bên phải (bàn vẫn thấy), khác với màn kết quả lớn giữa màn hình. */
+  get sidePanel() { return this.resultOpen && !this.p.finale; }
+  get visible() { return !settings.cover || this.revealing || this.v.over; }
+  rel(seat) { const b = Math.max(0, this.v.seat); return (seat - b + this.v.n) % this.v.n; }
+  name(seat) { return seat === this.v.seat ? 'bạn' : this.view.players[seat].name; }
+  sort(hand) { const s = this.p.sorts[this.sortMode % (this.p.sorts.length || 1)]; return s ? s.fn(hand, this.v) : [...hand]; }
+
+  update(view) {
+    const first = !this.view || this.view.round !== view.round, wasOver = this.view?.g.over;
+    this.view = view;
+    this.p = PRESENTERS[view.gameId];
+    this.endAt = view.remain != null ? performance.now() + view.remain : null;
+    this.nextAt = view.nextIn != null ? performance.now() + view.nextIn : null;
+    const v = view.g;
+    if (first) {
+      this.sel.clear(); this.peek.clear(); this.hovered = null;
+      this.sortMode = 0;
+      this.seen = 0;
+      this.closeResult();
+      this.closeMuck();
+      this.stage.setItems([]);
+      this.stage.origin = { x: 0, z: -0.7 };
+      this.order = this.p.initial ? this.p.initial(v) : this.sort(v.hand);
+    } else {
+      const has = new Set(v.hand), keep = this.order.filter(c => has.has(c));
+      // Thứ tự do người chơi xếp được giữ nguyên, lá mới thêm vào bên phải
+      this.order = v.mine ? v.mine.flat() : [...keep, ...v.hand.filter(c => !keep.includes(c))];
+      for (const c of this.sel) if (!has.has(c)) this.sel.delete(c);
+    }
+    this.fresh = first && !v.over;
+    this.justOver = v.over && !wasOver;
+    this.announce(v, first);
+    this.refresh();
+    this.fresh = false;
+    if (v.over && (this.justOver || first)) {
+      clearTimeout(this.overTimer);
+      this.overTimer = setTimeout(() => this.openResult(), this.justOver ? this.p.overDelay ?? 1500 : 300);
+    }
+    this.justOver = false;
+  }
+
+  announce(v, first) {
+    const fresh = v.events.filter(e => e.n > this.seen && !(first && e.type !== 'deal' && e.type !== 'win'));
+    this.seen = v.events.at(-1)?.n ?? this.seen;
+    let delay = 0;
+    for (const e of fresh) {
+      if (e.type === 'win') {
+        const won = v.seat < 0 || v.result.deltas[v.seat] >= 0;
+        setTimeout(() => sound(won ? 'win' : 'lose'), (this.p.overDelay ?? 900) - 300);
+      } else setTimeout(() => sound(e.type), delay);
+      if (e.text && e.seat != null && e.type !== 'win') this.bubble(e.seat, e.text, e.type);
+      delay += 90;
+    }
+    const my = v.turn === v.seat && v.seat >= 0;
+    if (my && !this.wasMine) setTimeout(() => sound('turn'), 260);
+    this.wasMine = my;
+  }
+
+  // ───────── Thao tác ─────────
+  act(action) {
+    this.link.act(action);
+    if (action.type !== 'edit') this.sel.clear();
+    if (this.view) this.refresh();
+  }
+
+  tap(c) {
+    const mode = this.p.select, v = this.v;
+    if (v.over || !this.order.includes(c)) return;
+    if (mode === 'flip') {
+      if (!this.peek.delete(c)) this.peek.add(c);
+      sound('draw');
+    } else if (mode === 'multi') {
+      if (!this.sel.delete(c)) this.sel.add(c);
+      sound('select');
+    } else if (mode === 'single') {
+      const again = this.sel.has(c);
+      this.sel.clear();
+      if (!again) this.sel.add(c);
+      sound('select');
+    } else if (mode === 'swap') {
+      const [other] = this.sel;
+      this.sel.clear();
+      if (other == null) this.sel.add(c); else if (other !== c) this.swap(other, c);
+      sound('select');
+    }
+    this.refresh();
+  }
+
+  swap(a, b) {
+    const o = this.order, i = o.indexOf(a), j = o.indexOf(b);
+    [o[i], o[j]] = [o[j], o[i]];
+  }
+
+  drop(cards, target, after, close) {
+    cards = cards.filter(c => this.order.includes(c));
+    if (!cards.length || !this.order.includes(target)) return;
+    if (this.p.select === 'swap') { if (close) { this.swap(cards[0], target); sound('select'); } this.sel.clear(); } else {
+      const o = this.order.filter(x => !cards.includes(x));
+      o.splice(o.indexOf(target) + after, 0, ...cards);
+      this.order = o;
+    }
+    this.refresh();
+  }
+
+  /** Kéo bài từ tay thả ra giữa bàn: đánh luôn nếu hợp lệ. Trả về false nếu trò này không đánh bằng cách kéo. */
+  dropPlay(cards) {
+    if (!this.p.drop) return false;
+    if (this.v.over || this.v.seat < 0 || !cards.every(c => this.order.includes(c))) return true;
+    const a = this.p.drop(this, cards);
+    if (typeof a === 'string') toast(a, 'bad'); else this.act(a);
+    return true;
+  }
+
+  /** Kéo lá trên bàn về tay (Tá lả: ăn). */
+  dropTake(card) {
+    const a = this.p.take?.(this, card);
+    if (typeof a === 'string') toast(a, 'bad'); else if (a) this.act(a);
+  }
+
+  /** Vùng thả trên bàn, hiện khi đang kéo. */
+  dragHint(d) {
+    const show = d && !d.take && this.p.drop && !this.v.over && this.v.seat >= 0;
+    this.zoneEl.hidden = !show;
+    if (!show) return;
+    this.zoneEl.classList.toggle('on', d.over);
+    this.zoneEl.firstChild.textContent = `Thả ra bàn để ${this.p.dropVerb?.(this) || 'đánh'}`;
+  }
+
+  hover(c) {
+    const had = this.p?.focus?.(this);
+    this.hovered = c;
+    if (this.view && this.p.focus && this.p.focus(this) !== had) this.refresh();
+  }
+
+  setOrder(o) { this.order = o; this.sel.clear(); sound('draw'); this.refresh(); }
+
+  hint() {
+    const a = getGame(this.view.gameId).bot(this.v), cards = this.p.hintCards?.(a);
+    this.sel.clear();
+    if (cards) cards.forEach(c => this.sel.add(c));
+    else toast(this.p.hintText?.[a.type] || 'Nên bỏ lượt');
+    sound('select');
+    this.refresh();
+  }
+
+  reveal(on) {
+    if (!!this.revealing === on) return;
+    this.revealing = on;
+    this.holdBtn.classList.toggle('on', on);
+    if (this.view) this.refresh();
+  }
+
+  key(e) {
+    if (e.target.closest?.('input, select, textarea') || !this.view) return;
+    if (e.code === 'Space') {
+      if (document.body.classList.contains('panel-open')) return;
+      e.preventDefault();
+      return this.reveal(e.type === 'keydown');
+    }
+    if (!this.muckEl.hidden) {
+      if (e.type === 'keydown' && !e.repeat && (e.key === 'Escape' || e.key.toUpperCase() === 'R')) { e.preventDefault(); this.closeMuck(); }
+      return; // đang xem bài đã bỏ thì không đánh nhầm bằng phím
+    }
+    if (e.type !== 'keydown' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || document.body.classList.contains('panel-open')) return;
+    const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+    if (k === 'R' && this.p.muck && !this.v.over) return this.openMuck();
+    if (k === 'C') return set({ cover: !settings.cover });
+    if (k === 'Enter' && e.target.closest?.('button')) return;
+    const a = (this.v.over ? [] : this.p.actions(this)).find(x => x && x.key === k && !x.disabled);
+    if (a) { e.preventDefault(); a.run(); } else if (k === 'Enter' && this.resultOpen && this.link.canNext()) this.link.next();
+  }
+
+  // ───────── Giao diện ─────────
+  build() {
+    const btn = (ic, label, onclick) => h('button.round', { title: label, 'aria-label': label, onclick }, icon(ic));
+    this.title = h('p.game-title');
+    this.platesEl = h('div.plates');
+    this.warnEl = h('div.warn', { role: 'alert', hidden: true });
+    this.statusEl = h('p.status', { role: 'status' });
+    this.actionsEl = h('div.actions');
+    this.rowsEl = h('div.chi-names');
+    this.tagsEl = h('div.card-tags');
+    this.zoneEl = h('div.drop-zone', { hidden: true }, h('span'));
+    this.coverBtn = h('button.switch', { role: 'switch', onclick: () => set({ cover: !settings.cover }) }, h('span.track'), h('span', 'Che bài'));
+    this.holdBtn = h('button.hold', { title: 'Giữ chuột hoặc phím cách' }, icon('eye'), h('span', 'Giữ để xem'));
+    this.holdBtn.addEventListener('pointerdown', e => { this.holdBtn.setPointerCapture(e.pointerId); this.reveal(true); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) this.holdBtn.addEventListener(t, () => this.reveal(false));
+    this.holdBtn.addEventListener('contextmenu', e => e.preventDefault());
+    this.sortBtn = h('button.quiet', { onclick: () => this.resort() }, icon('sort'), h('span', 'Xếp bài'));
+    this.muckBtn = h('button.muck-btn', { title: 'Xem bài đã bỏ (phím R)', hidden: true, onclick: () => this.openMuck() });
+    this.muckEl = h('div.muck', { hidden: true, onclick: e => { if (e.target === this.muckEl) this.closeMuck(); } });
+    this.resultEl = h('section.result', { 'aria-label': 'Kết quả ván bài', hidden: true });
+    this.root.replaceChildren(
+      h('div.top', h('div.top-l', btn('door', 'Rời bàn', () => this.link.leave()), this.title),
+        h('div.top-r', btn('book', 'Luật chơi', () => this.link.help()), btn('gear', 'Tuỳ chọn', () => this.link.options()), document.fullscreenEnabled && btn('full', 'Toàn màn hình', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())))),
+      this.zoneEl, this.muckBtn, this.platesEl, this.rowsEl, this.tagsEl,
+      h('div.dock', this.warnEl, this.statusEl, this.actionsEl),
+      h('div.corner', this.sortBtn, this.holdBtn, this.coverBtn),
+      this.resultEl, this.muckEl,
+    );
+    this.root.hidden = false;
+  }
+
+  resort() {
+    const n = this.p.sorts.length;
+    const same = JSON.stringify(this.sort(this.v.hand)) === JSON.stringify(this.order);
+    if (same) this.sortMode = (this.sortMode + 1) % n;
+    this.order = this.sort(this.v.hand);
+    sound('draw');
+    this.refresh();
+  }
+
+  refresh() {
+    const { v, p, view } = this;
+    this.stage.exit = p === PRESENTERS.tan ? { x: 5, z: -0.7 } : null;
+    this.stage.setItems(p.items(this));
+    this.title.textContent = `${getGame(view.gameId).name}, ván ${view.round}`;
+    const spectator = v.seat < 0;
+    this.statusEl.textContent = v.over ? '' : spectator ? 'Bạn đang xem, ván sau sẽ vào chơi' : p.status(this);
+    this.statusEl.classList.toggle('mine', !v.over && v.turn === v.seat && !spectator);
+    this.root.dataset.game = view.gameId;
+    const warn = !v.over && !spectator && p.warn?.(this);
+    if (warn && this.warnEl.hidden) sound('warn');
+    if (warn && this.warnText !== warn.text) this.warnEl.replaceChildren(h('b', warn.title), h('span', warn.text));
+    this.warnText = warn ? warn.text : null;
+    this.warnEl.hidden = !warn;
+    const acts = v.over ? (this.aside ? [{ label: 'Xem kết quả', primary: true, run: () => this.setAside(false) }] : []) : p.actions(this).filter(Boolean);
+    const sig = acts.map(a => [a.label, a.key, a.primary, a.disabled, a.round].join()).join('|');
+    if (sig !== this.actSig) {
+      this.actSig = sig;
+      this.actionsEl.replaceChildren(...acts.map((a, i) => h(`button${a.primary ? '.primary' : ''}${a.round ? '.num' : ''}`, { disabled: a.disabled, onclick: () => this.acts[i].run() }, a.icon && icon(a.icon), a.label, a.key && h('kbd', a.key))));
+    }
+    this.acts = acts;
+    const holding = !spectator && !v.over && !v.mine;
+    this.sortBtn.hidden = !p.sorts.length || !holding || !v.hand.length;
+    this.coverBtn.setAttribute('aria-checked', settings.cover);
+    this.holdBtn.hidden = !settings.cover || spectator || v.over;
+    this.drawMuck();
+    this.drawPlates();
+    this.place();
+  }
+
+  // ───────── Xem chồng bài bỏ ─────────
+  openMuck() {
+    if (!this.p.muck || this.v.over || !this.muckEl.hidden) return;
+    this.muckFrom = document.activeElement;
+    this.muckEl.hidden = false;
+    this.drawMuck();
+    this.muckEl.querySelector('button').focus({ preventScroll: true });
+    sound('select');
+  }
+  closeMuck() {
+    if (this.muckEl.hidden) return;
+    this.muckEl.hidden = true;
+    if (this.muckFrom?.isConnected) this.muckFrom.focus({ preventScroll: true });
+  }
+  drawMuck() {
+    const m = !this.v.over && this.p.muck?.(this);
+    this.muckBtn.hidden = !m;
+    if (!m) return this.closeMuck();
+    this.muckBtn.replaceChildren(icon('eye'), h('span', 'Bài đã bỏ'), h('b', String(m.cards.length)));
+    this.muckBtn.setAttribute('aria-label', `Xem bài đã bỏ, ${m.cards.length} lá`);
+    if (this.muckEl.hidden) return;
+    const sig = m.cards.join();
+    if (this.muckEl.firstChild && this.muckSig === sig + m.trump) return;
+    this.muckSig = sig + m.trump;
+    const gone = new Set(m.cards), focus = this.muckEl.contains(document.activeElement);
+    // Chất chủ lên đầu; trong mỗi chất xếp từ 2 tới Át, lá chưa bỏ để ô trống
+    const suits = [m.trump, ...[0, 1, 2, 3].filter(s => s !== m.trump)], ranks = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1];
+    const close = h('button.round', { title: 'Đóng', 'aria-label': 'Đóng', onclick: () => this.closeMuck() }, icon('close'));
+    this.muckEl.replaceChildren(h('section', { role: 'dialog', 'aria-label': 'Bài đã bỏ' },
+      h('header', h('h2', 'Bài đã bỏ'), h('p', m.cards.length ? `${m.cards.length} lá. Ô mờ là lá chưa bỏ` : 'Chưa có lá nào bị bỏ'), close),
+      suits.map(s => h(`div.muck-row${s >= 2 ? '.red' : ''}`,
+        h('span.muck-suit', SUIT_CHARS[s], s === m.trump && h('small', 'Chủ')),
+        h('ul', { 'aria-label': `Chất ${SUIT_NAMES[s]}` }, ranks.map(r => h(`li${gone.has(make(r, s)) ? '.gone' : ''}`, { 'aria-label': `${rankChar(r)} ${SUIT_NAMES[s]}${gone.has(make(r, s)) ? ', đã bỏ' : ', chưa bỏ'}` }, rankChar(r), h('i', SUIT_CHARS[s]))))))));
+    if (focus) close.focus({ preventScroll: true });
+  }
+
+  drawPlates() {
+    const { v, view } = this;
+    for (const [i, el] of this.plates) if (i >= v.n) { el.root.remove(); this.plates.delete(i); }
+    view.players.forEach((pl, i) => {
+      let el = this.plates.get(i);
+      if (!el) {
+        el = { name: h('b'), score: h('span.score'), tag: h('span.tag'), bar: h('i.bar'), bubble: h('span.bubble', { hidden: true }) };
+        el.root = h('div.plate', h('div.plate-in', el.name, el.score, el.bar), el.tag, el.bubble);
+        this.platesEl.append(el.root);
+        this.plates.set(i, el);
+      }
+      const acting = !v.over && (v.turn === i || (v.turn === -1 && this.isActing(i)));
+      el.name.textContent = pl.name + (i === v.seat ? ' (bạn)' : '');
+      el.score.textContent = total(pl.score);
+      el.tag.textContent = pl.away ? 'Mất kết nối' : v.over && this.resultOpen ? fmt(v.result.deltas[i]) : this.p.seat(this, i) || '';
+      el.tag.hidden = !el.tag.textContent;
+      el.root.className = `plate${acting ? ' acting' : ''}${this.rel(i) === 0 ? ' home' : ''}${pl.away ? ' away' : ''}`;
+    });
+  }
+  isActing(i) { const v = this.v; return v.ready ? !v.ready[i] : v.phase === 'bet' ? i !== v.banker && !v.bets[i] : v.opened ? !v.opened[i] : false; }
+
+  bubble(seat, text, type) {
+    requestAnimationFrame(() => {
+      const b = this.plates.get(seat)?.bubble;
+      if (!b || this.plates.get(seat).tag.textContent === text.replace('!', '')) return; // nhãn ghế đã nói rồi
+      b.textContent = text;
+      b.className = `bubble ${type}`;
+      b.hidden = false;
+      b.getAnimations().forEach(a => a.cancel());
+      b.animate([{ opacity: 0, transform: 'translate(-50%, 6px) scale(.9)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 180, easing: 'cubic-bezier(.2,.9,.3,1)' });
+      clearTimeout(b.timer);
+      b.timer = setTimeout(() => { b.hidden = true; }, type === 'chop' ? 2400 : 1600);
+    });
+  }
+
+  /** Đặt bảng tên theo vị trí ghế trong không gian 3D. */
+  place() {
+    if (!this.view) return;
+    const { w, h: H } = this.stage, free = w - (this.sidePanel && w > 900 ? PANEL_W : 0);
+    for (const [i, el] of this.plates) {
+      const r = this.rel(i), me = r === 0, a = (r * 2 * Math.PI) / this.v.n, s = el.root.style;
+      if (me) { s.left = ''; s.top = ''; continue; }
+      const side = Math.abs(Math.sin(a)) > 0.8;
+      const pt = this.stage.project(Math.sin(a) * (RX + 0.3), 0, side ? Math.cos(a) * RZ - 3.6 : Math.cos(a) * (RZ + (Math.cos(a) < 0 ? 0.7 : 0.2)));
+      const hw = el.root.offsetWidth / 2 + 8;
+      s.left = Math.max(hw, Math.min(free - hw, pt.x)) + 'px';
+      s.top = Math.max(w < 700 ? 78 : 34, Math.min(H * 0.66, pt.y)) + 'px';
+    }
+    const rows = this.v.over ? null : this.p.rows?.(this), homes = this.stage.homes;
+    const px = (u, v) => ({ x: ((u / this.handW()) + 0.5) * w + this.stage.shift.x / 2, y: (0.5 - v / this.handH()) * H });
+    this.rowsEl.hidden = !rows;
+    if (rows) {
+      this.rowsEl.replaceChildren(...rows.map((r, k) => {
+        const hs = homes.filter(x => x.row === k);
+        if (!hs.length) return '';
+        const right = hs.reduce((m, x) => (x.u > m.u ? x : m)), p = px(right.u + right.w / 2, right.v);
+        return h('span', { style: { left: `${Math.min(p.x + 12, w - 96)}px`, top: `${p.y}px` } }, h('b', r.name), r.text);
+      }));
+    }
+    const tags = this.v.over ? [] : homes.filter(x => this.p.tag?.(this, x.card));
+    this.tagsEl.replaceChildren(...tags.map(x => {
+      const p = px(x.u - x.w / 2, x.v + x.h / 2), tight = (x.gap / this.handW()) * w < 58;
+      return h('span', { style: { left: `${p.x}px`, top: `${p.y}px` } }, tight ? 'Ăn' : this.p.tag(this, x.card));
+    }));
+    const top = homes.length ? Math.max(...homes.map(x => x.v + x.h / 2)) : -this.handH() / 2;
+    this.root.style.setProperty('--hand-top', `${Math.round(H - (0.5 - top / this.handH()) * H) + (tags.length ? 16 : 0)}px`);
+    const c = this.stage.project(0, 0, -0.7);
+    this.zoneEl.style.left = `${c.x}px`;
+    this.zoneEl.style.top = `${c.y}px`;
+    const spot = this.p.muck?.(this)?.at;
+    if (spot) {
+      const p = this.stage.project(spot.x, 0, spot.z + 1.15);
+      this.muckBtn.style.left = `${p.x}px`;
+      this.muckBtn.style.top = `${p.y}px`;
+    }
+  }
+  handH() { return this.stage.handMetrics().H; }
+  handW() { return this.stage.handMetrics().W; }
+
+  tick() {
+    if (!this.view) return;
+    const left = this.endAt == null ? null : Math.max(0, this.endAt - performance.now());
+    for (const [, el] of this.plates) {
+      const on = left != null && el.root.classList.contains('acting');
+      el.bar.style.transform = `scaleX(${on ? Math.min(1, left / this.view.total) : 0})`;
+      el.root.classList.toggle('hurry', on && left < 8000);
+    }
+    if (this.nextEl && this.nextAt) this.nextEl.textContent = `Tự sang ván mới sau ${Math.max(0, Math.ceil((this.nextAt - performance.now()) / 1000))} giây`;
+  }
+
+  // ───────── Kết quả ─────────
+  openResult() {
+    if (!this.v.over) return;
+    const { result: r, seat, n } = this.v, P = this.view.players;
+    const who = i => (i === seat ? 'Bạn' : P[i].name), again = this.resultOpen, fin = this.p.finale?.(this);
+    this.resultOpen = true;
+    this.nextEl = h('p.next-in');
+    const said = r.notes.filter(x => !fin || x.seat !== seat); // chuyện của mình đã ghi dưới chữ lớn
+    const notes = said.length ? h('ul.notes', said.map(x => h('li', x.seat == null ? x.text : `${who(x.seat)} ${x.text}${x.to != null ? ` (trả ${who(x.to)})` : ''}`))) : '';
+    const buttons = h('div.result-actions', this.link.canNext() ? h('button.primary', { onclick: () => this.link.next() }, 'Ván mới', h('kbd', 'Enter')) : h('p', 'Chờ chủ xới bắt đầu ván mới'),
+      this.link.stop && this.link.canNext() && h('button', { onclick: () => this.link.stop() }, 'Đổi trò'));
+    this.resultEl.className = fin ? `result finale ${fin.mood}${again ? '' : ' intro'}` : 'result';
+    if (fin) this.resultEl.replaceChildren(h('div.finale-in',
+      h(`h2${fin.title.length > 5 ? '.long' : ''}`, fin.title),
+      fin.text && h('p.lead', fin.text),
+      h('div.board',
+        h('div.cols', { 'aria-hidden': 'true' }, h('span', ''), h('span', 'Ván này'), h('span', 'Tổng điểm')),
+        h('ol', r.order.map(i => {
+          const [place, pts] = r.tags[i].split(' · ');
+          return h(`li${i === seat ? '.me' : ''}`,
+            h('span.who', h('b', who(i)), h('small', pts ? `${place}, còn ${pts}` : place)),
+            h(`span.delta.${r.deltas[i] > 0 ? 'up' : r.deltas[i] < 0 ? 'down' : 'zero'}`, fmt(r.deltas[i])),
+            h('span.sum', total(P[i].score)));
+        }))),
+      notes, buttons,
+      h('div.finale-foot', h('button.look', { onclick: () => this.setAside(true) }, icon('eye'), 'Xem bài trên bàn'), this.nextAt ? this.nextEl : '')));
+    else {
+      const list = h('ol', r.order.map(i => h(`li${i === seat ? '.me' : ''}`,
+        h('span.who', h('b', who(i)), h('small', r.tags[i])),
+        h(`span.delta.${r.deltas[i] > 0 ? 'up' : r.deltas[i] < 0 ? 'down' : 'zero'}`, fmt(r.deltas[i])),
+        h('span.sum', total(P[i].score)))));
+      const chi = r.chiDeltas && h('table.chi-table', h('thead', h('tr', h('th', ''), ['Đầu', 'Giữa', 'Cuối'].map(x => h('th', x)))),
+        h('tbody', Array.from({ length: n }, (_, i) => h('tr', h('td', who(i)), r.chiDeltas.map(d => h('td', fmt(d[i])))))));
+      this.resultEl.replaceChildren(
+        h('h2', `${who(r.order[0])} ${r.title}`),
+        h('div.cols', { 'aria-hidden': 'true' }, h('span', ''), h('span', 'Ván này'), h('span', 'Tổng')),
+        list, chi || '', notes, buttons,
+        this.nextAt ? this.nextEl : '',
+      );
+    }
+    this.resultEl.hidden = !!this.aside;
+    this.root.classList.add('ended');
+    if (fin?.confetti && !again) this.stopConfetti = confetti(this.root);
+    this.drawPlates();
+    this.applyPose();
+    this.tick();
+  }
+
+  /** Tạm cất màn kết quả lớn để xem bài mọi người trên bàn. */
+  setAside(on) {
+    this.aside = on;
+    this.resultEl.hidden = on;
+    this.resultEl.classList.remove('intro');
+    if (on) this.stopConfetti?.();
+    this.refresh();
+  }
+
+  closeResult() {
+    this.resultOpen = this.aside = false;
+    this.stopConfetti?.();
+    this.resultEl.hidden = true;
+    this.root.classList.remove('ended');
+    this.nextEl = null;
+    this.applyPose();
+  }
+}

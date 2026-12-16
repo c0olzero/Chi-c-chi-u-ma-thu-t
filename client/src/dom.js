@@ -1,0 +1,48 @@
+import { SUIT_CHARS, rankChar, rank, suit, isRed, parse } from '@shared/cards.js';
+
+/** h('button.primary', { onclick }, 'Chữ', con…) */
+export function h(tag, props, ...kids) {
+  const [name, ...cls] = tag.split('.');
+  const el = document.createElement(name || 'div');
+  if (cls.length) el.className = cls.join(' ');
+  if (props && (typeof props !== 'object' || props instanceof Node || Array.isArray(props))) { kids.unshift(props); props = null; }
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'html') el.innerHTML = v;
+    else if (k === 'style' && typeof v === 'object') for (const [a, b] of Object.entries(v)) el.style.setProperty(a, b);
+    else if (k in el && k !== 'list' && k !== 'role') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat(3).filter(x => x != null && x !== false));
+  return el;
+}
+
+const P = {
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
+  book: '<path d="M12 6.2C10 4.6 7 4.2 3.5 4.5v14c3.5-.3 6.5.1 8.5 1.7 2-1.6 5-2 8.5-1.700v-14C17 4.2 14 4.6 12 6.200zM12 6.200v14"/>',
+  door: '<path d="M14 4H5.500v16H14M10 12h10.500M17 8.200l3.8 3.8-3.8 3.8"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  eyeOff: '<path d="M9.5 5.800A9.8 9.8 0 0 1 12 5.500c6 0 9.5 6.5 9.5 6.500a17 17 0 0 1-3 3.700M6.3 7.500A16.5 16.5 0 0 0 2.5 12S6 18.5 12 18.500c1.7 0 3.2-.5 4.5-1.200M4 4l16 16"/>',
+  full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  back: '<path d="M14.5 5 7.5 12l7 7"/>',
+  sort: '<path d="M4 7h10M4 12h7M4 17h4M17.5 6v12M14.5 15l3 3 3-3"/>',
+  bulb: '<path d="M9 17.500h6M10 20.500h4M8.5 14.500C6.8 13.3 6 11.7 6 9.700a6 6 0 0 1 12 0c0 2-.8 3.6-2.5 4.800v3h-7z"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  crown: '<path d="m4 8 4 4 4-7 4 7 4-4-1.5 10h-13z"/>',
+};
+export const icon = name => h('span.icon', { 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${P[name]}</svg>` });
+
+export const miniCard = c => h(`span.mini${isRed(c) ? '.red' : ''}`, rankChar(rank(c)), h('i', SUIT_CHARS[suit(c)]));
+export const miniCards = cs => h('span.minis', cs.map(miniCard));
+/** Đổi [[5♦ 6♦]] trong văn bản luật thành lá bài nhỏ. */
+export const cardText = html => html.replace(/\[\[(.+?)\]\]/g, (_, t) => miniCards(parse(t)).outerHTML);
+
+const box = document.getElementById('toasts');
+export function toast(msg, kind = '') {
+  if ([...box.children].some(x => x.textContent === msg)) return;
+  const t = h(`div.toast${kind ? '.' + kind : ''}`, msg);
+  box.append(t);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => t.remove(), 3200);
+}

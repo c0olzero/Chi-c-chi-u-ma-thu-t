@@ -1,0 +1,6 @@
+node_modules/
+client/dist/
+*.log
+
+# Tranh gốc, trò chơi không cần khi chạy
+card design/
