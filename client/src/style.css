@@ -54,13 +54,15 @@ kbd { font: 600 .6875rem/1 "Be Vietnam Pro", sans-serif; padding: .25em .45em; b
 #panel h3 { font-size: 1rem; font-weight: 600; }
 .body > h3 { margin-bottom: -.75rem; }
 
-.at-home { justify-content: safe center; text-align: center; gap: clamp(1.5rem, 6vh, 3.5rem); padding: 1.5rem; overflow-y: auto; }
+.at-home { justify-content: safe center; text-align: center; gap: clamp(.75rem, 4vh, 3rem); padding: 1.5rem; overflow-y: auto; }
 .at-home > * { flex: none; }
-.brand img { display: block; width: auto; height: auto; max-width: min(100%, 44rem); max-height: 54vh; margin: 0 auto; }
+.brand img { display: block; width: auto; height: auto; max-width: min(100%, 44rem); max-height: clamp(8rem, 100vh - 27.5rem, 54vh); margin: 0 auto; } /* chừa chỗ cho menu và lời nhắc */
 .menu { display: flex; flex-direction: column; gap: .35rem; width: min(22rem, 100%); }
-.menu button { padding: .7rem 1rem; border-radius: 10px; font-size: 1.625rem; font-weight: 700; text-align: center; text-transform: uppercase; transition: background .15s, color .15s; }
+.menu button { padding: .7rem 1rem; border-radius: 10px; font-size: 1.625rem; font-weight: 700; text-align: center; transition: background .15s, color .15s; }
 .menu button:hover, .menu button:focus-visible { background: var(--trung); color: var(--muc); }
 .menu button:active { background: var(--vang); }
+.disclaimer { max-width: 34rem; font-size: .875rem; line-height: 1.5; color: var(--trung-mo); text-wrap: balance; }
+@media (max-height: 560px) and (min-width: 560px) { .menu { display: grid; grid-template-columns: 1fr 1fr; width: min(34rem, 100%); } .brand img { max-height: max(6rem, 100vh - 17rem); } .at-home .disclaimer { max-width: none; } }
 
 /* Màn hình giữa: chọn trò, chọn xới, chờ vào ván */
 #panel.center > header { width: min(1120px, 100%); }
@@ -512,3 +514,21 @@ input[type=range]::-moz-range-thumb { width: 1.375rem; height: 1.375rem; border:
 .counts b.house { min-width: 0; padding: 0 .8rem; background: var(--son-dam); color: var(--vang); font-size: 1.75rem; line-height: 2.4rem; white-space: nowrap; box-shadow: 0 3px 10px rgb(20 5 2 / .4); }
 .counts b.under { transform: translate(-50%, 0); }
 @media (max-width: 700px) { .counts b.bet { min-width: 0; padding: 0 .4rem; font-size: .875rem; line-height: 1.5rem; } .counts b.house { font-size: 1.125rem; line-height: 1.6rem; padding: 0 .5rem; } }
+
+/* ───────── Chữ trang trí: Cổ ngữ VN 2 ─────────
+   Dùng cho tiêu đề, tên trò, menu và nút. Chữ thường là chữ hoa nhỏ, nên nhãn cứ viết thường, đừng viết hoa cả dòng.
+   Chú thích nhỏ, phím tắt, công tắc và địa chỉ mạng vẫn là Be Vietnam Pro. */
+@font-face { font-family: "Co Ngu"; src: url("./fonts/co-ngu-2.woff2") format("woff2"); font-display: swap; size-adjust: 112%; }
+h1, h2, button, .chosen b, .warn b { font-family: "Co Ngu", "Be Vietnam Pro", sans-serif; font-synthesis: none; letter-spacing: .015em; word-spacing: .1em; }
+button small, button kbd, .switch, .copy, .swatches button, .looks button, .tries button, .me-card, .emo .ten { font-family: "Be Vietnam Pro", sans-serif; letter-spacing: 0; word-spacing: 0; }
+.finale h2 { letter-spacing: 0; line-height: 1.4; }
+.tile b { line-height: 1.4; letter-spacing: 0; word-spacing: .04em; }
+.rules h1 { margin-bottom: 1rem; line-height: 1.4; }
+.menu button { font-size: 2.125rem; line-height: 1.3; padding-block: .55rem; }
+.center .primary.big { font-size: 1.875rem; line-height: 1.3; padding-block: .75rem; }
+.seg button, .tabs button { font-size: 1rem; }
+.seg button { padding-inline: .6rem; word-spacing: .04em; }
+@media (min-width: 901px) { .rules-row { column-gap: 1.6rem; } .at-single .tile b, .at-create .tile b { font-size: clamp(1rem, min(2.8vh, 1.75vw), 1.375rem); } }
+.actions button:not(.chip), .result-actions button { font-size: 1.1875rem; line-height: 1.3; }
+.finale .result-actions button { font-size: 1.75rem; }
+@media (max-width: 700px) { .actions button:not(.chip) { font-size: 1.125rem; } .finale .result-actions button { font-size: 1.5rem; } }

@@ -139,6 +139,7 @@ SCREENS.home = () => [
     h('button', { onclick: () => { net.connect(); show('online'); } }, 'Chơi mạng'),
     h('button', { onclick: () => show('options') }, 'Tuỳ chọn'),
     h('button', { onclick: () => show('help') }, 'Hướng dẫn')),
+  h('p.disclaimer', 'Sản phẩm chỉ sử dụng với mục đích giải trí, nghiêm cấm sử dụng cho mục đích cờ bạc dưới mọi hình thức'),
 ];
 
 SCREENS.single = args => {
@@ -147,7 +148,7 @@ SCREENS.single = args => {
   return [
     header('Chơi đơn', () => { showcase(); show('home'); }),
     h('div.body', gameForm(cfg, rerender)),
-    h('footer', h('button.primary.big', { onclick: () => { saveConfig(cfg); playSingle(cfg); } }, 'VÀO XỚI')),
+    h('footer', h('button.primary.big', { onclick: () => { saveConfig(cfg); playSingle(cfg); } }, 'Vào xới')),
   ];
 };
 
@@ -159,8 +160,8 @@ SCREENS.online = args => {
     header('Chơi mạng', () => { net.disconnect(); showcase(); show('home'); }),
     h('div.body',
       h('div.gates',
-        h('button.gate', { disabled: off, onclick: () => show('create') }, 'TẠO XỚI', h('small', 'Chọn trò rồi chờ bạn bè vào')),
-        h('button.gate', { disabled: off, onclick: () => show('find') }, 'TÌM XỚI', h('small', 'Xem các xới đang mở'))),
+        h('button.gate', { disabled: off, onclick: () => show('create') }, 'Tạo xới', h('small', 'Chọn trò rồi chờ bạn bè vào')),
+        h('button.gate', { disabled: off, onclick: () => show('find') }, 'Tìm xới', h('small', 'Xem các xới đang mở'))),
       off && h('p.empty', { role: 'status' }, net.status === 'off' ? 'Mất kết nối. Đang thử lại…' : 'Đang kết nối…'),
       h('div.online-info', nameField(),
         lan.length > 0 && h('div.share', h('h3', 'Mời người cùng mạng'), h('p', 'Trên máy khác, mở trình duyệt và vào:'), lan.map(u => h('button.copy', { title: 'Sao chép', onclick: () => copy(u) }, u))))),
@@ -180,7 +181,7 @@ SCREENS.find = args => {
           sub: [h('small', getGame(r.gameId).name), h('small.count', `${r.players}/${r.max} người, ${r.full ? 'đã đủ' : r.playing ? 'đang chơi' : 'đang chờ'}`)],
           onclick: () => { if (r !== pick) { args.id = r.id; sound('select'); rerender(); } }, ondblclick: () => join(r.id),
         })))),
-    h('footer', rooms.length || off ? h('button.primary.big', { disabled: off || !pick, onclick: () => join(pick.id) }, 'VÀO XỚI') : h('button.primary.big', { onclick: () => show('create') }, 'TẠO XỚI')),
+    h('footer', rooms.length || off ? h('button.primary.big', { disabled: off || !pick, onclick: () => join(pick.id) }, 'Vào xới') : h('button.primary.big', { onclick: () => show('create') }, 'Tạo xới')),
   ];
 };
 function copy(text) {
@@ -201,7 +202,7 @@ SCREENS.create = args => {
       toggle('Cho máy ngồi vào chỗ trống', cfg.bots, v => { cfg.bots = v; rerender(); }),
       h('label.field', h('span', 'Tên xới'), h('input', { value: cfg.name, maxLength: 32, placeholder: `Xới của ${settings.name || 'Khách'}`, autocomplete: 'off', oninput: e => { cfg.name = e.target.value; } })),
     ] })),
-    h('footer', h('button.primary.big', { disabled: net.status !== 'on', onclick: () => { saveConfig(cfg); net.send('create', cfg); } }, 'VÀO XỚI')),
+    h('footer', h('button.primary.big', { disabled: net.status !== 'on', onclick: () => { saveConfig(cfg); net.send('create', cfg); } }, 'Vào xới')),
   ];
 };
 
@@ -217,7 +218,7 @@ SCREENS.room = () => {
         Array.from({ length: r.max - r.members.length }, (_, i) => h('li.free', h('b', r.bots ? BOT_NAMES[i] : 'Chỗ trống'), h('small', r.bots ? 'máy' : 'đang chờ')))),
       host ? gameForm(cfg, c => net.send('setup', { ...c, bots: r.bots }), { minCount: r.members.length, extra: toggle('Cho máy ngồi vào chỗ trống', r.bots, v => net.send('setup', { ...cfg, bots: v })) })
         : h('div.chosen', h('img', { src: GAME_ICONS[g.id] || '/icon.svg', alt: '' }), h('div', h('b', g.name), h('p', g.blurb), h('ul.facts', g.options.map(o => h('li', `${o.label}: ${o.type === 'bool' ? (r.options[o.id] ? 'có' : 'không') : o.choices.find(c => c[0] === r.options[o.id])[1]}`)))))),
-    h('footer', host ? h('button.primary.big', { disabled: !enough, onclick: () => net.send('start') }, enough ? 'BẮT ĐẦU' : 'Cần thêm người') : h('p', { role: 'status' }, 'Chờ chủ xới bắt đầu…')),
+    h('footer', host ? h('button.primary.big', { disabled: !enough, onclick: () => net.send('start') }, enough ? 'Bắt đầu' : 'Cần thêm người') : h('p', { role: 'status' }, 'Chờ chủ xới bắt đầu…')),
   ];
 };
 

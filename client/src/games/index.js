@@ -135,7 +135,7 @@ const taLa = {
     const { v } = t, next = (v.seat + 1) % v.n;
     if (v.turn !== v.seat || v.phase !== 'discard' || v.canU || !TA.isChot(v.discards, v.seat)) return null;
     const name = t.name(next);
-    return { title: 'CÂY CHỐT HẠ', text: `${v.n > 2 && v.eaten[next].length === 2 ? `${name} đã ăn 2 lá của bạn. ` : 'Đánh cẩn thận! '}Để ${name} ăn lá này là mất 4 điểm${v.n > 2 ? ', có người ù thì bạn đền cả làng' : ''}!` };
+    return { title: 'Cây chốt hạ', text: `${v.n > 2 && v.eaten[next].length === 2 ? `${name} đã ăn 2 lá của bạn. ` : 'Đánh cẩn thận! '}Để ${name} ăn lá này là mất 4 điểm${v.n > 2 ? ', có người ù thì bạn đền cả làng' : ''}!` };
   },
   /** Màn kết quả lớn cuối ván. */
   tagText: (r, i) => r.tags[i].replace(' · ', ', còn '),

@@ -62,6 +62,12 @@ Mở `client/src/art/cards.js`, thêm một mục vào `FACES` (mặt bài) ho�
 
 Bộ kiểm thử tự chạy trò mới: chơi hết ván, tổng điểm bằng 0, không lộ bài.
 
+## Giấy phép
+
+Ai cũng được dùng, sửa và chia sẻ, **nhưng không được dùng cho mục đích thương mại**, theo [PolyForm Noncommercial 1.0.0](LICENSE.md). Khi chia sẻ lại, kèm theo giấy phép và dòng bản quyền trong [NOTICE.md](NOTICE.md). Một số hình, phông chữ và nội dung luật chơi có giấy phép riêng, xem NOTICE.md.
+
+Sản phẩm chỉ sử dụng với mục đích giải trí, nghiêm cấm sử dụng cho mục đích cờ bạc dưới mọi hình thức.
+
 ## Nguồn
 
-Luật soạn theo Wikipedia tiếng Việt (CC BY-SA). Tranh J, Q, K từ [Vector Playing Cards](https://github.com/notpeter/Vector-Playing-Cards) (phạm vi công cộng). Phông chữ Be Vietnam Pro (OFL).
+Luật soạn theo Wikipedia tiếng Việt (CC BY-SA). Tranh J, Q, K từ [Vector Playing Cards](https://github.com/notpeter/Vector-Playing-Cards) (phạm vi công cộng). Phông chữ Be Vietnam Pro (OFL) và Fratoz-Cổ ngữ VN 2.

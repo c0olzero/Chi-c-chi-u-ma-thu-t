@@ -2,6 +2,7 @@
   "name": "chieu-bai",
   "version": "1.0.0",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "description": "Game bài Việt Nam: Tiến lên, Tá lả, Tấn, Ba cây, Binh xập xám",
   "scripts": {
