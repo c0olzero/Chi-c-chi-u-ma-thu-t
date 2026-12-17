@@ -18,7 +18,6 @@ const SUIT_PATHS = [
   new Path2D('M50 1 C59 20 73 37 89 50 C73 63 59 80 50 99 C41 80 27 63 11 50 C27 37 41 20 50 1Z'),
   new Path2D('M50 96 C20 68 4 50 4 30 C4 15 15 5 27 5 C38 5 46 12 50 23 C54 12 62 5 73 5 C85 5 96 15 96 30 C96 50 80 68 50 96Z'),
 ];
-const RIM = '#6b6150'; // viền sáng để các lá nền đen không dính vào nhau khi xếp chồng
 export const suitColor = s => (s >= 2 ? RED : INK);
 
 export function drawSuit(g, s, cx, cy, size, flip = false, color = suitColor(s)) {
@@ -265,20 +264,6 @@ export const FACES = [
     },
   },
   { id: 'phang', name: 'Nét phẳng', note: 'Hai màu tối giản, bồi đầm già đeo kính', draw: flatFace },
-  {
-    id: 'hoanggia', name: 'Hoàng gia', note: 'Vẽ tay, mỗi lá hình một nhân vật riêng', // ảnh xuất từ "card design/faces/*.eps"
-    async draw(g, { rank, suit: s }) {
-      g.drawImage(await loadImage(`/faces/hoang-gia/${rankChar(rank)}${'SCDH'[s]}.webp`), 0, 0, W, H);
-      edge(g);
-    },
-  },
-  {
-    id: 'artdeco', name: 'Art Deco', note: 'Nền đen, mỗi chất một màu: bạc, lục, vàng, đỏ', // ảnh cắt từ "card design/faces/Art Deco/*.png"
-    async draw(g, { rank, suit: s }) {
-      g.drawImage(await loadImage(`/faces/art-deco/${rankChar(rank)}${'SCDH'[s]}.webp`), 0, 0, W, H);
-      edge(g, RIM);
-    },
-  },
 ];
 
 // ───────── Lưng bài ─────────
@@ -477,30 +462,12 @@ function gachBong(g) {
   edge(g);
 }
 
-async function hoangGia(g) {
-  paper(g);
-  const img = await loadImage('/faces/hoang-gia/lung.webp');
-  g.save();
-  roundRect(g, 26, 26, W - 52, H - 52, 16);
-  g.clip();
-  g.drawImage(img, 26, 26, W - 52, H - 52);
-  g.restore();
-  edge(g);
-}
-
-async function artDeco(g) {
-  g.drawImage(await loadImage('/faces/art-deco/lung.webp'), 0, 0, W, H);
-  edge(g, RIM);
-}
-
 export const BACKS = [
   { id: 'xedap-do', name: 'Bicycle đỏ', draw: xeDap('#b5222a') },
   { id: 'xedap-xanh', name: 'Bicycle xanh', draw: xeDap('#1d3f86') },
   { id: 'poker', name: 'Poker', draw: poker },
   { id: 'trongdong', name: 'Trống đồng', draw: trongDong },
   { id: 'gachbong', name: 'Gạch bông', draw: gachBong },
-  { id: 'hoanggia', name: 'Hoàng gia', draw: hoangGia },
-  { id: 'artdeco', name: 'Art Deco', draw: artDeco },
 ];
 
 const pick = (list, id) => list.find(x => x.id === id) || list[0];

@@ -28,6 +28,8 @@ import { PARTS, EMOTIONS, randomAvatar } from '@shared/avatar.js';
 const panel = document.getElementById('panel'), hud = document.getElementById('hud');
 const stage = new Stage(document.getElementById('stage'));
 document.documentElement.style.setProperty('--vien-chieu', `url(${borderStrip()})`);
+// Mẫu bài đã lưu mà nay không còn thì về mẫu đầu tiên
+for (const [k, list] of [['face', FACES], ['back', BACKS]]) if (!list.some(x => x.id === settings[k])) set({ [k]: list[0].id });
 const dress = () => { stage.setTable(settings.table); stage.setBack(settings.back); stage.setFace(settings.face); };
 dress();
 onSettings(dress);
