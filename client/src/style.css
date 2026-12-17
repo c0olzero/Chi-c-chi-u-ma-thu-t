@@ -516,19 +516,13 @@ input[type=range]::-moz-range-thumb { width: 1.375rem; height: 1.375rem; border:
 @media (max-width: 700px) { .counts b.bet { min-width: 0; padding: 0 .4rem; font-size: .875rem; line-height: 1.5rem; } .counts b.house { font-size: 1.125rem; line-height: 1.6rem; padding: 0 .5rem; } }
 
 /* ───────── Chữ trang trí: Cổ ngữ VN 2 ─────────
-   Dùng cho tiêu đề, tên trò, menu và nút. Chữ thường là chữ hoa nhỏ, nên nhãn cứ viết thường, đừng viết hoa cả dòng.
-   Chú thích nhỏ, phím tắt, công tắc và địa chỉ mạng vẫn là Be Vietnam Pro. */
+   Chỉ dùng ở màn hình chính và các màn chọn trò, chọn xới (#panel.center). Trong ván, Tuỳ chọn và Hướng dẫn vẫn là Be Vietnam Pro.
+   Chữ thường là chữ hoa nhỏ, nên nhãn cứ viết thường, đừng viết hoa cả dòng. */
 @font-face { font-family: "Co Ngu"; src: url("./fonts/co-ngu-2.woff2") format("woff2"); font-display: swap; size-adjust: 112%; }
-h1, h2, button, .chosen b, .warn b { font-family: "Co Ngu", "Be Vietnam Pro", sans-serif; font-synthesis: none; letter-spacing: .015em; word-spacing: .1em; }
-button small, button kbd, .switch, .copy, .swatches button, .looks button, .tries button, .me-card, .emo .ten { font-family: "Be Vietnam Pro", sans-serif; letter-spacing: 0; word-spacing: 0; }
-.finale h2 { letter-spacing: 0; line-height: 1.4; }
-.tile b { line-height: 1.4; letter-spacing: 0; word-spacing: .04em; }
-.rules h1 { margin-bottom: 1rem; line-height: 1.4; }
+.center h2, .center button, .center .chosen b { font-family: "Co Ngu", "Be Vietnam Pro", sans-serif; font-synthesis: none; letter-spacing: .015em; word-spacing: .1em; }
+.center button small, .center .switch, .center .copy { font-family: "Be Vietnam Pro", sans-serif; letter-spacing: 0; word-spacing: 0; }
+.center .tile b { line-height: 1.4; letter-spacing: 0; word-spacing: .04em; }
 .menu button { font-size: 2.125rem; line-height: 1.3; padding-block: .55rem; }
 .center .primary.big { font-size: 1.875rem; line-height: 1.3; padding-block: .75rem; }
-.seg button, .tabs button { font-size: 1rem; }
-.seg button { padding-inline: .6rem; word-spacing: .04em; }
+.center .seg button { font-size: 1rem; padding-inline: .6rem; word-spacing: .04em; }
 @media (min-width: 901px) { .rules-row { column-gap: 1.6rem; } .at-single .tile b, .at-create .tile b { font-size: clamp(1rem, min(2.8vh, 1.75vw), 1.375rem); } }
-.actions button:not(.chip), .result-actions button { font-size: 1.1875rem; line-height: 1.3; }
-.finale .result-actions button { font-size: 1.75rem; }
-@media (max-width: 700px) { .actions button:not(.chip) { font-size: 1.125rem; } .finale .result-actions button { font-size: 1.5rem; } }
