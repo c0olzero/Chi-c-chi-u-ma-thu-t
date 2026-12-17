@@ -6,5 +6,7 @@ export const GAME_ICONS = {
   tala: '/icons/tala.svg',
   tan: '/icons/tan.svg',
   bacay: '/icons/bacay.svg',
+  xidach: '/icons/xidach.svg',
   xapxam: '/icons/xapxam.svg',
+  cangua: '/icons/cangua.svg',
 };

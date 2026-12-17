@@ -32,6 +32,7 @@ const P = {
   turn: '<path d="M19.500 12a7.500 7.500 0 0 1-13.300 4.800M4.500 12a7.500 7.500 0 0 1 13.300-4.800M18.500 3.500v4h-4M5.500 20.500v-4h4"/>',
   bulb: '<path d="M9 17.500h6M10 20.500h4M8.5 14.500C6.8 13.3 6 11.7 6 9.700a6 6 0 0 1 12 0c0 2-.8 3.6-2.5 4.800v3h-7z"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  clock: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.800 1.800M9.500 2.800h5M12 2.800v2.700"/>',
   crown: '<path d="m4 8 4 4 4-7 4 7 4-4-1.5 10h-13z"/>',
 };
 export const icon = name => h('span.icon', { 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${P[name]}</svg>` });
@@ -49,3 +50,6 @@ export function toast(msg, kind = '') {
   while (box.children.length > 3) box.firstChild.remove();
   setTimeout(() => t.remove(), 3200);
 }
+
+/** Điểm thắng thua có dấu: +3, −1,5. */
+export const fmt = d => (d > 0 ? '+' : d < 0 ? '−' : '') + String(Math.abs(d)).replace('.', ',');

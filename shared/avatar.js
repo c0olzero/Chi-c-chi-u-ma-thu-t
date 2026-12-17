@@ -75,8 +75,10 @@ export const EMOTIONS = [
   { id: 'shock', name: 'Sốc' },
   { id: 'angry', name: 'Giận' },
 ];
+/** Giục người nghĩ lâu: mặt sốt ruột kèm một câu ngẫu nhiên. Chỉ có ở trò đặt `nudge`. */
+export const NUDGE = { id: 'nudge', name: 'Giục', face: 'angry', lines: ['Nhanh lên!!!', 'Nghĩ gì lâu thế', 'Đánh đê!', 'Chờ Ù hay gì mà lâu thế!!!'] };
 export const isEmotion = id => EMOTIONS.some(e => e.id === id);
 
 /** Máy đáp lại khi có người tỏ cảm xúc. */
-const REPLY = { laugh: ['laugh', 'smirk', 'angry'], smirk: ['smirk', 'surprise'], mock: ['angry', 'angry', 'mock', 'laugh'], surprise: ['smirk', 'laugh'], shock: ['laugh', 'mock'], angry: ['mock', 'laugh', 'surprise'] };
+const REPLY = { laugh: ['laugh', 'smirk', 'angry'], smirk: ['smirk', 'surprise'], mock: ['angry', 'angry', 'mock', 'laugh'], surprise: ['smirk', 'laugh'], shock: ['laugh', 'mock'], angry: ['mock', 'laugh', 'surprise'], nudge: ['laugh', 'mock', 'smirk'] };
 export const replyTo = (emo, rng = Math.random) => REPLY[emo][Math.floor(rng() * REPLY[emo].length)];

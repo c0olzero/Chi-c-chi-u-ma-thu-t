@@ -5,8 +5,10 @@ import { taLa } from './tala.js';
 import { tan } from './tan.js';
 import { baCay } from './bacay.js';
 import { xapXam } from './xapxam.js';
+import { xiDach } from './xidach.js';
+import { caNgua } from './cangua.js';
 
-export const GAMES = [tienLenNam, tienLenBac, taLa, tan, baCay, xapXam];
+export const GAMES = [tienLenNam, tienLenBac, taLa, tan, baCay, xiDach, xapXam, caNgua];
 export const getGame = id => GAMES.find(g => g.id === id);
 
 export function cleanOptions(game, raw = {}) {

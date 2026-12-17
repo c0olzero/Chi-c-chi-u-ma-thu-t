@@ -73,6 +73,22 @@ const baCay = {
   },
 };
 
+const xiDach = {
+  bet: e => baCay.bet({ ...e, amount: e.amount / 2 }),
+  split: e => [r(e.seat, 'smirk', 1)],
+  double: (e, v) => [r(e.seat, 'mock', 2), ...crowd(v, e, [e.seat], ['surprise'], 1)],
+  open: (e, v) => (e.big ? [r(e.seat, 'laugh', 2), ...crowd(v, e, [e.seat], ['shock', 'surprise'], 1)] : [r(e.seat, 'shock', 2)]),
+  bad: (e, v) => [r(e.seat, 'shock', 3, 0, 2300), ...crowd(v, e, [e.seat], ['laugh', 'mock'], 2)], // nhà cái quắc
+  check: e => (e.won ? [r(e.seat, e.won > 0 ? 'laugh' : 'angry', 2, 200), r(e.by, e.won > 0 ? 'angry' : 'smirk', 1, 350)] : [r(e.seat, 'smirk', 1)]),
+};
+
+const caNgua = {
+  dice: e => (e.values.every(x => x === 6) ? [r(e.seat, 'smirk', 1, 1400)] : []),
+  kick: (e, v) => [r(e.seat, 'laugh', 3, e.delay, 3200), r(e.kick.seat, 'shock', 3, e.delay + 100, 1900), r(e.kick.seat, 'angry', 3, e.delay + 2000), ...crowd(v, e, [e.seat, e.kick.seat], ['laugh', 'surprise', 'mock'], 2, e.delay + 300)],
+  climb: e => [r(e.seat, 'smirk', 2, e.delay)],
+  stuck: e => [r(e.seat, vary(e, e.seat, ['angry', 'surprise']), 1, e.delay, 1500)],
+};
+
 const xapXam = { ready: e => (e.place === 1 ? [r(e.seat, 'smirk', 1)] : []) };
 
 /** Hết ván: mặt mỗi người theo điểm thắng thua và chuyện đặc biệt ghi trong kết quả. */
@@ -98,7 +114,7 @@ function ending(gameId, e, v) {
   return out;
 }
 
-const GAMES = { tlmn: tienLen, tlmb: tienLen, tala: taLa, tan, bacay: baCay, xapxam: xapXam };
+const GAMES = { tlmn: tienLen, tlmb: tienLen, tala: taLa, tan, bacay: baCay, xidach: xiDach, xapxam: xapXam, cangua: caNgua };
 export function react(gameId, e, v) {
   if (e.type === 'win') return v.result ? ending(gameId, e, v) : [];
   return (GAMES[gameId]?.[e.type]?.(e, v) ?? []).filter(x => x.seat >= 0 && x.seat < v.n);

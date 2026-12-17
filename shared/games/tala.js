@@ -115,7 +115,7 @@ export function fromDeal(hands, deck, start, opts = {}) {
   const n = hands.length;
   const s = {
     n, opts, hands: hands.map(sortHand), deck, starter: start, turn: start, phase: 'discard', discards: hands.map(() => []), eaten: hands.map(() => []),
-    eatenFrom: hands.map(() => []), side: hands.map(() => 0), extraBy: hands.map(() => null), melds: [], laid: [], mom: [], last: null, over: false, result: null, events: [], eventN: 0,
+    eatenFrom: hands.map(() => []), side: hands.map(() => 0), extraBy: hands.map(() => null), late: [], melds: [], laid: [], mom: [], last: null, over: false, result: null, events: [], eventN: 0,
   };
   pushEvent(s, 'deal', null, '');
   if (opts.uKhan !== false) for (let d = 0; d < n; d++) {
@@ -130,8 +130,10 @@ export function fromDeal(hands, deck, start, opts = {}) {
  * Có người ăn thì lá rác được chuyển bù, nên cây chốt tự sang tay người khác.
  */
 export const isChot = (discards, seat) => discards.every((d, i) => d.length === (i === seat ? 2 : 3));
-/** Điểm ăn lá vừa đánh: lá đầu 1, lá thứ hai 2, lá thứ ba 4; cây chốt luôn 4. count: số lá người ăn đã ăn trước đó. */
-export const eatPoints = (discards, count) => (discards.every(d => d.length === 3) ? 4 : [1, 2, 4][count]);
+/** Lá vừa đánh là cây chốt hoặc lá đánh sau cây chốt: cả làng đã đủ ba lá rác. */
+const fromChot = discards => discards.every(d => d.length >= 3);
+/** Điểm ăn lá vừa đánh: lá đầu 1, lá thứ hai 2, lá thứ ba 4; từ cây chốt trở đi luôn 4. count: số lá người ăn đã ăn trước đó. */
+export const eatPoints = (discards, count) => (fromChot(discards) ? 4 : [1, 2, 4][count]);
 /** Người đã hạ phỏm sẽ được đi thêm lượt nếu `seat` ăn lá vừa đánh (người đi đầu mất một lá rác để bù); không có thì null. */
 export const extraTurn = (s, seat) => (s.laid.includes(s.starter) && s.starter !== seat ? s.starter : null);
 const finalTurn = (s, i) => s.discards[i].length === 3;
@@ -146,11 +148,12 @@ function declareU(s, seat, how) {
   const a = arrange(s.hands[seat], s.eaten[seat]);
   if (a) a.melds.forEach(m => s.melds.push({ owner: seat, cards: sortHand(m) }));
   if (a) s.hands[seat] = a.dead;
-  // Đền làng: ăn bài làm người đã hạ được đi thêm rồi ù, hoặc cho ăn cả ba lá
-  const from = s.eatenFrom[seat], gave = s.extraBy[seat], payer = n < 3 ? null : gave ?? (from.length >= 3 ? from[0] : null);
+  // Đền làng: ăn bài làm người đã hạ được đi thêm rồi ù, cho ăn cả ba lá, hoặc cho ăn từ cây chốt trở đi rồi có người khác ù
+  const from = s.eatenFrom[seat], gave = s.extraBy[seat], three = from.length >= 3 ? from[0] : null;
+  const payer = n < 3 ? null : gave ?? three ?? s.late.findLast(i => i !== seat) ?? null;
   for (let i = 0; i < n; i++) if (i !== seat) deltas[payer ?? i] -= 5;
   deltas[seat] = 5 * (n - 1);
-  if (payer != null) notes.push({ seat: payer, text: gave != null ? 'ăn bài ở vòng cuối cho người đã hạ đi thêm lượt, phải đền cả làng' : 'cho ăn 3 lá, phải đền cả làng', to: seat });
+  if (payer != null) notes.push({ seat: payer, text: gave != null ? 'ăn bài ở vòng cuối cho người đã hạ đi thêm lượt, phải đền cả làng' : three != null ? 'cho ăn 3 lá, phải đền cả làng' : 'cho ăn từ cây chốt trở đi, phải đền cả làng', to: seat });
   s.over = true;
   s.phase = 'over';
   s.side.forEach((d, i) => { deltas[i] += d; });
@@ -193,6 +196,7 @@ function apply(s, seat, a) {
       const worth = eatPoints(s.discards, s.eaten[seat].length); // tính trước khi chuyển lá rác
       s.side[seat] += worth;
       s.side[from] -= worth;
+      if (fromChot(s.discards)) s.late.push(from); // ai ù sau đó thì người cho ăn phải đền
       const again = extraTurn(s, seat);
       if (again != null) s.extraBy[again] = seat; // người này mà ù thì người vừa ăn phải đền
       s.discards[from] = s.discards[from].filter(x => x !== c);
@@ -313,7 +317,7 @@ function bot(v) {
 
 export const taLa = {
   id: 'tala', name: 'Tá lả (Phỏm)', blurb: 'Ăn, bốc, đánh để ghép phỏm. Ít điểm nhất sau 4 vòng là thắng.', sample: parse('8♠ 8♦ 8♥ 4♣ 5♣ 6♣'),
-  minPlayers: 2, maxPlayers: 4, defaultPlayers: 4, turnTime: 35, create, apply, view, bot,
+  minPlayers: 2, maxPlayers: 4, defaultPlayers: 4, turnTime: 35, nudge: true, create, apply, view, bot,
   actors: s => (s.over ? [] : [s.turn]),
   timeout: v => (v.phase === 'draw' ? { type: 'draw' } : bot(v)),
   options: [{ id: 'uKhan', label: 'Ù khan', type: 'bool', def: true }],

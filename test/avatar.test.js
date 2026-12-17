@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PARTS, DEFAULT_AVATAR, EMOTIONS, cleanAvatar, isEmotion, randomAvatar, replyTo } from '../shared/avatar.js';
+import { PARTS, DEFAULT_AVATAR, EMOTIONS, NUDGE, cleanAvatar, isEmotion, randomAvatar, replyTo } from '../shared/avatar.js';
 import { react } from '../shared/reactions.js';
 import { GAMES, getGame, cleanOptions } from '../shared/games/index.js';
 import { Table } from '../shared/table.js';
@@ -72,7 +72,7 @@ test('mọi trò: phản ứng luôn hợp lệ, hết ván nhất cười và b
       seen = s.eventN;
     };
     check();
-    while (!s.over && steps++ < 3000) { const seat = game.actors(s)[0]; game.apply(s, seat, game.bot(game.view(s, seat), rng)); check(); }
+    while (!s.over && steps++ < 12000) { const seat = game.actors(s)[0]; game.apply(s, seat, game.bot(game.view(s, seat), rng)); check(); }
     assert.ok(s.over);
   }
 });
@@ -85,5 +85,29 @@ test('bàn chơi: máy giữ ngoại hình qua các ván, cảm xúc bị giới
   assert.deepEqual(t.viewFor('me').players[1].avatar, look);
   t.emote('me', 'laugh'); t.emote('me', 'angry'); t.emote('la', 'laugh'); t.emote('me', 'constructor');
   assert.deepEqual(got, [['me', 'laugh']]);
+  t.emoted.clear(); t.emote('me', 'nudge', 0); // chỉ Tá lả mới giục được
+  assert.equal(got.length, 1);
+  t.stop();
+});
+
+test('Tá lả: giục người nghĩ lâu', async () => {
+  const got = [], seats = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'bot0', name: 'Cô Tám', bot: true }];
+  const t = new Table({ gameId: 'tala', options: { uKhan: false }, players: seats, nudgeAfter: 30, onEmote: (id, emo, say) => { if (emo === 'nudge') got.push([id, say]); } });
+  t.start();
+  t.state.turn = 0;
+  t.emote('a', 'nudge', 1); // đang tới lượt mình
+  assert.deepEqual(got, []);
+  t.emote('b', 'nudge', 2); t.emoted.clear(); t.emote('b', 'nudge', 1); // lần hai quá sớm
+  assert.deepEqual(got, [['b', 2]]);
+  t.nudged.clear(); t.emoted.clear(); t.emote('b', 'nudge', 99);
+  assert.ok(got[1][1] >= 0 && got[1][1] < NUDGE.lines.length);
+  got.length = 0;
+  t.stop(); t.schedule();
+  await new Promise(r => setTimeout(r, 120));
+  assert.equal(got.length, 1); // máy giục đúng một lần mỗi lượt
+  assert.equal(got[0][0], 'bot0');
+  t.stop(); got.length = 0; t.state.turn = 2; t.planNudge(2, 'x');
+  await new Promise(r => setTimeout(r, 60));
+  assert.equal(got.length, 0); // không giục máy
   t.stop();
 });

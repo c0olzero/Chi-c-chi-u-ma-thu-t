@@ -11,6 +11,8 @@ import { GAMES, getGame, cleanOptions } from '@shared/games/index.js';
 import { Table, BOT_NAMES } from '@shared/table.js';
 import { RuleError, parse } from '@shared/cards.js';
 import { Stage } from './stage.js';
+import { DEMO } from './board.js';
+import { BOARDS } from './art/boards.js';
 import { FACES, BACKS, paintFace, paintBack } from './art/cards.js';
 import { TABLES, borderStrip } from './art/tables.js';
 import { GAME_ICONS } from './art/icons.js';
@@ -36,8 +38,11 @@ let screen = null; // { name, args }
 
 // ───────── Nền 3D của menu ─────────
 const CHAO = parse('A♠ K♥ Q♦ J♣ 10♥');
-function showcase(cards = CHAO) {
+function showcase(g) {
   if (game) return;
+  stage.setBoard(g?.board && { view: DEMO, key: 'demo', skin: settings.board, cell: 0.62, z: -0.4 });
+  if (g?.board) return stage.setItems([]);
+  const cards = g?.sample ?? CHAO;
   const n = cards.length, gap = n > 6 ? 1.05 : 1.45;
   stage.origin = { x: 0, z: -1 };
   stage.setItems([
@@ -103,7 +108,7 @@ function gameForm(cfg, onchange, { minCount = 0, extra } = {}) {
   const change = patch => { Object.assign(cfg, patch); sound('select'); onchange(cfg); };
   return [
     h('div.tiles', { role: 'radiogroup', 'aria-label': 'Trò chơi' }, GAMES.map(x => tile({
-      gameId: x.id, title: x.name, checked: x === g, onclick: () => { if (x !== g) { change(loadConfig(x.id)); showcase(x.sample); } },
+      gameId: x.id, title: x.name, checked: x === g, onclick: () => { if (x !== g) { change(loadConfig(x.id)); showcase(x); } },
     }))),
     h('p.blurb', g.blurb),
     h('div.rules-row',
@@ -111,6 +116,7 @@ function gameForm(cfg, onchange, { minCount = 0, extra } = {}) {
       g.options.map(o => (o.type === 'bool'
         ? toggle(o.label, cfg.options[o.id], v => change({ options: { ...cfg.options, [o.id]: v } }))
         : segmented(o.label, cfg.options[o.id], o.choices, v => change({ options: { ...cfg.options, [o.id]: v } })))),
+      g.board && segmented('Mẫu bàn cờ', settings.board, BOARDS.map(b => [b.id, b.name]), v => { set({ board: v }); sound('select'); showcase(g); rerender(); }),
       extra),
   ];
 }
@@ -137,7 +143,7 @@ SCREENS.home = () => [
 
 SCREENS.single = args => {
   const cfg = (args.cfg ||= loadConfig(settings.last));
-  if (!args.shown) { args.shown = true; showcase(getGame(cfg.gameId).sample); }
+  if (!args.shown) { args.shown = true; showcase(getGame(cfg.gameId)); }
   return [
     header('Chơi đơn', () => { showcase(); show('home'); }),
     h('div.body', gameForm(cfg, rerender)),
@@ -188,7 +194,7 @@ function copy(text) {
 
 SCREENS.create = args => {
   const cfg = (args.cfg ||= { ...loadConfig(settings.last), name: '', bots: true });
-  if (!args.shown) { args.shown = true; showcase(getGame(cfg.gameId).sample); }
+  if (!args.shown) { args.shown = true; showcase(getGame(cfg.gameId)); }
   return [
     header('Tạo xới', () => show('online')),
     h('div.body', gameForm(cfg, rerender, { extra: [
@@ -275,6 +281,7 @@ SCREENS.options = () => [
     swatches('Mặt bài', 'face', FACES, x => paintFace(x.id, parse('Q♥')[0]), '5/7'),
     swatches('Lưng bài', 'back', BACKS, x => paintBack(x.id), '5/7'),
     swatches('Mặt bàn', 'table', TABLES, x => x.paint(), '3/2'),
+    swatches('Bàn cá ngựa', 'board', BOARDS, x => document.fonts.load('800 60px "Be Vietnam Pro"', '123456').then(() => x.paint()), '1'),
     h('label.field.volume', h('span', 'Âm lượng ', h('output', `${Math.round(settings.volume * 100)}%`)),
       h('input', { type: 'range', min: 0, max: 100, value: settings.volume * 100, style: { '--v': `${settings.volume * 100}%` }, oninput: e => { set({ volume: e.target.value / 100 }); e.target.style.setProperty('--v', `${e.target.value}%`); e.target.parentNode.querySelector('output').textContent = `${e.target.value}%`; }, onchange: () => sound('play') })),
     toggle('Che bài trên tay', settings.cover, v => { set({ cover: v }); rerender(); }),
@@ -285,9 +292,9 @@ SCREENS.help = args => {
   const id = args.game, g = getGame(id);
   return [
     header('Hướng dẫn', () => (game ? hidePanel() : (showcase(), show('home')))),
-    h('div.tabs', { role: 'tablist' }, [['', 'Cách dùng'], ...GAMES.map(x => [x.id, x.name])].map(([v, t]) => h('button', { role: 'tab', 'aria-selected': String((id || '') === v), onclick: () => { if (v) showcase(getGame(v).sample); show('help', { game: v }); panel.querySelector('.body').scrollTop = 0; } }, t))),
+    h('div.tabs', { role: 'tablist' }, [['', 'Cách dùng'], ...GAMES.map(x => [x.id, x.name])].map(([v, t]) => h('button', { role: 'tab', 'aria-selected': String((id || '') === v), onclick: () => { if (v) showcase(getGame(v)); show('help', { game: v }); panel.querySelector('.body').scrollTop = 0; } }, t))),
     h('article.body.rules', g && h('h1', g.name), h('div', { html: cardText(g ? RULES[id].html : GENERAL) }),
-      g && h('p.note', 'Soạn theo ', h('a', { href: RULES[id].wiki, target: '_blank', rel: 'noopener' }, 'Wikipedia tiếng Việt'), ' (CC BY-SA). Mỗi vùng có thể chơi hơi khác.')),
+      g && RULES[id].wiki && h('p.note', 'Soạn theo ', h('a', { href: RULES[id].wiki, target: '_blank', rel: 'noopener' }, 'Wikipedia tiếng Việt'), ' (CC BY-SA). Mỗi vùng có thể chơi hơi khác.')),
   ];
 };
 
@@ -312,10 +319,10 @@ function closeGame() {
 
 function playSingle(cfg) {
   const players = [{ id: 'me', name: settings.name || 'Khách', avatar: settings.avatar }, ...BOT_NAMES.slice(0, cfg.max - 1).map((name, i) => ({ id: 'bot' + i, name, bot: true }))];
-  const t = (table = new Table({ gameId: cfg.gameId, options: cfg.options, players, onChange: () => { if (t === table) game.update(t.viewFor('me')); }, onEmote: (id, emo) => { if (t === table && id !== 'me') game.emote(id, emo); } }));
+  const t = (table = new Table({ gameId: cfg.gameId, options: cfg.options, players, onChange: () => { if (t === table) game.update(t.viewFor('me')); }, onEmote: (id, emo, say) => { if (t === table && id !== 'me') game.emote(id, emo, say); } }));
   openGame({
     act: a => { try { t.act('me', a); } catch (e) { if (!(e instanceof RuleError)) throw e; toast(e.message, 'bad'); } },
-    emote: emo => t.emote('me', emo),
+    emote: (emo, say) => t.emote('me', emo, say),
     next: () => t.start(),
     canNext: () => true,
     leave: () => { closeGame(); show('single'); },
@@ -328,7 +335,7 @@ net.on('state', view => {
   if (!net.room) return;
   if (!game) openGame({
     act: action => net.send('act', { action }),
-    emote: emo => net.send('emote', { emo }),
+    emote: (emo, say) => net.send('emote', { emo, say }),
     next: () => net.send('start'),
     canNext: () => net.room?.hostId === net.id,
     leave: () => net.send('leave'),
@@ -336,7 +343,7 @@ net.on('state', view => {
   });
   game.update(view);
 });
-net.on('emote', ({ id, emo }) => { if (id !== net.id) game?.emote(id, emo); }); // của mình đã hiện ngay khi bấm
+net.on('emote', ({ id, emo, say }) => { if (id !== net.id) game?.emote(id, emo, say); }); // của mình đã hiện ngay khi bấm
 let sending;
 onSettings(p => {
   if (!('avatar' in p)) return;
@@ -347,7 +354,7 @@ onSettings(p => {
 net.on('room', ({ room }) => {
   if (!room.playing) {
     if (game) closeGame();
-    if (!game) { if (screen?.name !== 'room' || screen.shownGame !== room.gameId) showcase(getGame(room.gameId).sample); show('room'); screen.shownGame = room.gameId; }
+    if (!game) { if (screen?.name !== 'room' || screen.shownGame !== room.gameId) showcase(getGame(room.gameId)); show('room'); screen.shownGame = room.gameId; }
   } else if (game?.resultOpen) game.openResult(); // chủ xới có thể vừa đổi
 });
 net.on('rooms', () => {

@@ -405,15 +405,15 @@ export class Studio {
     }
     return drew;
   }
-  /** Phải gọi ngay trước khi vẽ cảnh chính, trong cùng một khung hình. */
+  /** Phải gọi ngay trước khi vẽ cảnh chính, trong cùng một khung hình. bg = null: nền trong suốt. */
   shoot(avatar, canvas, { view = 'face', bg = '#cfe3ea', yaw = 0.16, zoom = 1 } = {}) {
-    const rd = this.renderer, el = rd.domElement, pr = rd.getPixelRatio(), w = Math.min(canvas.width, el.width), h = Math.min(canvas.height, el.height);
+    const rd = this.renderer, el = rd.domElement, pr = rd.getPixelRatio(), fit = Math.min(1, el.width / canvas.width, el.height / canvas.height), w = Math.floor(canvas.width * fit), h = Math.floor(canvas.height * fit);
     const full = view === 'full', y = full ? 2.75 : 3.72, dist = (full ? 16.5 : 10.4) / zoom / Math.min(1, w / h), c = this.camera;
     c.aspect = w / h;
     c.position.set(Math.sin(yaw) * dist, y + (full ? 1.5 : 0.5), Math.cos(yaw) * dist);
     c.lookAt(0, y, 0);
     c.updateProjectionMatrix();
-    this.scene.background = new THREE.Color(bg);
+    this.scene.background = bg ? new THREE.Color(bg) : null;
     this.scene.add(avatar.root);
     rd.setScissorTest(true);
     rd.setScissor(0, 0, w / pr, h / pr);
@@ -422,6 +422,8 @@ export class Studio {
     this.scene.remove(avatar.root);
     rd.setScissorTest(false);
     rd.setViewport(0, 0, el.width / pr, el.height / pr);
-    canvas.getContext('2d').drawImage(el, 0, el.height - h, w, h, 0, 0, canvas.width, canvas.height);
+    const g = canvas.getContext('2d');
+    if (!bg) g.clearRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(el, 0, el.height - h, w, h, 0, 0, canvas.width, canvas.height);
   }
 }

@@ -47,16 +47,20 @@ const SOUNDS = {
   play: t => { swish(t, { g: 0.55 }); thump(t + 0.03, 150, 0.35, 0.08); },
   draw: t => swish(t, { f: 3600, dur: 0.1, g: 0.35 }),
   pass: t => thump(t, 210, 0.16, 0.07),
+  dice: t => { for (const d of [0, 0.09, 0.2, 0.28, 0.42, 0.6, 0.78]) { thump(t + d, 320 + Math.random() * 160, 0.4 * (1 - d * 0.6), 0.05); swish(t + d, { f: 2200, dur: 0.03, g: 0.22 }); } }, // lộc cộc trên bàn gỗ
+  shake: t => { for (let i = 0; i < 6; i++) { thump(t + i * 0.07, 520 + Math.random() * 200, 0.22, 0.03); swish(t + i * 0.07, { f: 1800, dur: 0.03, g: 0.16 }); } }, // lắc trong cốc
+  hop: t => thump(t, 420, 0.3, 0.06),
   select: t => swish(t, { f: 4200, dur: 0.03, g: 0.16 }),
   chop: t => { swish(t, { f: 1500, dur: 0.16, g: 0.9 }); thump(t + 0.02, 95, 1, 0.3); pluck(t + 0.1, NOTES[5], 0.22); pluck(t + 0.18, NOTES[7], 0.22); },
   eat: t => { swish(t, { g: 0.5 }); pluck(t + 0.04, NOTES[3], 0.2, 0.6); pluck(t + 0.12, NOTES[5], 0.2, 0.7); },
   turn: t => { pluck(t, NOTES[4], 0.16, 0.5); },
   bad: t => { pluck(t, NOTES[1] / 2, 0.25, 0.7); pluck(t + 0.14, NOTES[0] / 2, 0.25, 0.9); },
   warn: t => { for (const d of [0, 0.16, 0.32]) pluck(t + d, NOTES[6], 0.24, 0.35); },
+  nudge: t => { for (const d of [0, 0.11, 0.3, 0.41]) thump(t + d, 260, 0.5, 0.06); }, // gõ bàn giục
   win: t => [0, 2, 3, 4, 5, 7].forEach((n, i) => pluck(t + i * 0.1, NOTES[n], 0.26, 1.4)),
   lose: t => [4, 3, 1, 0].forEach((n, i) => pluck(t + i * 0.15, NOTES[n] / 2, 0.24, 1.2)),
 };
-const ALIAS = { ha: 'eat', take: 'bad', open: 'play', bet: 'select', ready: 'pass', out: 'eat', info: 'draw' };
+const ALIAS = { ha: 'eat', take: 'bad', open: 'play', check: 'play', split: 'play', reveal: 'play', double: 'draw', bet: 'select', ready: 'pass', out: 'eat', info: 'draw' };
 
 export function sound(name) {
   const fn = SOUNDS[ALIAS[name] || name];

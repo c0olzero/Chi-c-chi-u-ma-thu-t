@@ -2,16 +2,17 @@
 import { getGame } from '@shared/games/index.js';
 import { PRESENTERS } from './games/index.js';
 import { RX, RZ } from './stage.js';
-import { h, icon, toast } from './dom.js';
+import { fmt, h, icon, toast } from './dom.js';
 import { SUIT_CHARS, SUIT_NAMES, make, rankChar } from '@shared/cards.js';
 import { settings, set, onSettings } from './settings.js';
 import { sound } from './sound.js';
 import { confetti } from './confetti.js';
 import { Crowd } from './avatar/crowd.js';
 import { EmotionWheel } from './wheel.js';
+import { NUDGE } from '@shared/avatar.js';
+import { NUDGE_GAP } from '@shared/table.js';
 
-const PANEL_W = 360;
-const fmt = d => (d > 0 ? '+' : d < 0 ? '−' : '') + String(Math.abs(d)).replace('.', ',');
+const SLOW = 8000; // người khác nghĩ lâu hơn chừng này thì hiện nút Giục
 const total = d => (d < 0 ? '−' : '') + String(Math.abs(d)).replace('.', ',');
 
 export class GameView {
@@ -46,6 +47,7 @@ export class GameView {
     document.addEventListener('visibilitychange', this.blur);
     this.unsub = onSettings(p => {
       if ('view' in p) this.setView();
+      if ('board' in p && this.view) this.refresh();
       if (('cover' in p || 'table' in p || 'avatar' in p) && this.view) this.refresh();
     });
     this.clock = setInterval(() => this.tick(), 250);
@@ -68,13 +70,14 @@ export class GameView {
     this.crowd.dispose();
     this.wheel.destroy();
     this.stage.setItems([], true);
+    this.stage.setBoard(null);
     this.root.replaceChildren();
     this.root.hidden = true;
   }
 
   applyPose() {
-    const wide = innerWidth / innerHeight > 1.15, open = this.sidePanel && innerWidth > 900;
-    this.stage.setPose(this.pov ? { elev: 66, span: 14, tz: 0.75, pov: 1 } : wide ? { elev: 66, span: 14, tz: 0.75 } : { elev: 80, span: 15, tz: 4.2, fit: 0.9 }, open ? -PANEL_W : 0);
+    const wide = innerWidth / innerHeight > 1.15;
+    this.stage.setPose(this.pov ? { elev: 66, span: 14, tz: 0.75, pov: 1 } : wide ? { elev: 66, span: 14, tz: 0.75 } : { elev: 80, span: 15, tz: 4.2, fit: 0.9 });
   }
 
   // ───────── Góc nhìn người chơi ─────────
@@ -88,16 +91,28 @@ export class GameView {
     if (this.view) this.refresh();
   }
   /** Ai đó (hoặc máy) tỏ cảm xúc. */
-  emote(id, emo) {
-    const seat = this.view?.players.findIndex(p => p.id === id) ?? -1;
-    if (seat >= 0) this.crowd.emote(seat, emo, { dur: 3200, weight: 5 });
+  emote(id, emo, say) {
+    const seat = this.view?.players.findIndex(p => p.id === id) ?? -1, line = emo === NUDGE.id && NUDGE.lines[say];
+    if (seat < 0) return;
+    this.crowd.emote(seat, line ? NUDGE.face : emo, { dur: 3200, weight: 5 });
+    if (line) { this.bubble(seat, line, 'giuc'); sound('nudge'); }
+  }
+  /** Giục người đang nghĩ: hiện ngay trên máy mình rồi báo cho cả bàn. */
+  nudge() {
+    const { v } = this, now = performance.now();
+    if (v.over || v.seat < 0) return;
+    if (v.turn === v.seat) return toast('Đang tới lượt bạn mà!');
+    if (now - (this.nudgedAt ?? -1e9) < NUDGE_GAP) return;
+    this.nudgedAt = now;
+    const say = (this.lastLine = ((this.lastLine ?? Math.floor(Math.random() * 4)) + 1 + Math.floor(Math.random() * (NUDGE.lines.length - 1))) % NUDGE.lines.length); // không lặp lại câu vừa nói
+    this.emote(this.view.players[v.seat].id, NUDGE.id, say);
+    this.link.emote(NUDGE.id, say);
+    this.tick();
   }
 
   // ───────── Dữ liệu cho phần bày bàn ─────────
   get v() { return this.view.g; }
-  /** Kết quả ở bảng bên phải (bàn vẫn thấy), khác với màn kết quả lớn giữa màn hình. */
-  get sidePanel() { return this.resultOpen && !this.p.finale; }
-  get visible() { return !settings.cover || this.revealing || this.v.over; }
+  get visible() { return !settings.cover || this.revealing || this.v.over || !!this.p.faceUp; }
   rel(seat) { const b = Math.max(0, this.v.seat); return (seat - b + this.v.n) % this.v.n; }
   name(seat) { return seat === this.v.seat ? 'bạn' : this.view.players[seat].name; }
   sort(hand) { const s = this.p.sorts[this.sortMode % (this.p.sorts.length || 1)]; return s ? s.fn(hand, this.v) : [...hand]; }
@@ -108,7 +123,8 @@ export class GameView {
     this.p = PRESENTERS[view.gameId];
     this.endAt = view.remain != null ? performance.now() + view.remain : null;
     this.nextAt = view.nextIn != null ? performance.now() + view.nextIn : null;
-    const v = view.g;
+    const v = view.g, think = `${view.round}|${v.turn}|${v.phase}|${v.events.at(-1)?.n}`;
+    if (think !== this.think) { this.think = think; this.thinkAt = performance.now(); }
     if (first) {
       this.sel.clear(); this.peek.clear(); this.hovered = null;
       this.sortMode = 0;
@@ -146,7 +162,7 @@ export class GameView {
       if (e.type === 'win') {
         const won = v.seat < 0 || v.result.deltas[v.seat] >= 0;
         setTimeout(() => sound(won ? 'win' : 'lose'), (this.p.overDelay ?? 900) - 300);
-      } else setTimeout(() => sound(e.type), delay);
+      } else if (!this.p.board || (e.type !== 'deal' && e.type !== 'dice')) setTimeout(() => sound(e.type), delay);
       if (e.text && e.seat != null && e.type !== 'win') this.bubble(e.seat, e.text, e.type);
       delay += 90;
     }
@@ -289,6 +305,8 @@ export class GameView {
     this.actionsEl = h('div.actions');
     this.rowsEl = h('div.chi-names');
     this.tagsEl = h('div.card-tags');
+    this.countsEl = h('div.counts', { 'aria-hidden': 'true' }); // điểm đã có trong dòng trạng thái và nhãn ghế
+    this.countEls = new Map();
     this.zoneEl = h('div.drop-zone', { hidden: true }, h('span'));
     this.coverBtn = h('button.switch', { role: 'switch', onclick: () => set({ cover: !settings.cover }) }, h('span.track'), h('span', 'Che bài'));
     this.holdBtn = h('button.hold', { title: 'Giữ chuột hoặc phím cách' }, icon('eye'), h('span', 'Giữ để xem'));
@@ -298,19 +316,20 @@ export class GameView {
     this.sortBtn = h('button.quiet', { onclick: () => this.resort() }, icon('sort'), h('span', 'Xếp bài'));
     this.muckBtn = h('button.muck-btn', { title: 'Xem bài đã bỏ (phím R)', hidden: true, onclick: () => this.openMuck() });
     this.muckEl = h('div.muck', { hidden: true, onclick: e => { if (e.target === this.muckEl) this.closeMuck(); } });
-    this.viewBtn = btn('seat', 'Ngồi vào bàn / nhìn từ trên (phím V)', () => set({ view: this.pov ? 'top' : 'pov' }));
+    this.viewBtn = h('button.round.view-btn', { title: 'Ngồi vào bàn / nhìn từ trên (phím V)', 'aria-label': 'Ngồi vào bàn', onclick: () => set({ view: this.pov ? 'top' : 'pov' }) }, icon('seat'), h('span', 'Góc nhìn'));
     const { studio } = this.stage;
     this.wheel = new EmotionWheel({
-      onPick: id => { this.emote(this.view.players[this.v.seat]?.id, id); this.link.emote(id); sound('select'); },
+      onNudge: () => this.nudge(),
+      onPick: id => { if (id === NUDGE.id) return this.nudge(); this.emote(this.view.players[this.v.seat]?.id, id); this.link.emote(id); sound('select'); },
       paint: (c, emo) => studio.still(c, settings.avatar, { emo, zoom: 1.12 }),
     });
-    this.portrait = { canvas: this.wheel.face, avatar: this.crowd.me, opts: { zoom: 1.08 } };
+    this.portrait = { canvas: this.wheel.face, avatar: this.crowd.me, opts: { zoom: 1 / 1.3, bg: null } };
     studio.live.add(this.portrait);
     this.resultEl = h('section.result', { 'aria-label': 'Kết quả ván bài', hidden: true });
     this.root.replaceChildren(
       h('div.top', h('div.top-l', btn('door', 'Rời bàn', () => this.link.leave()), this.title),
         h('div.top-r', this.viewBtn, btn('book', 'Luật chơi', () => this.link.help()), btn('gear', 'Tuỳ chọn', () => this.link.options()), document.fullscreenEnabled && btn('full', 'Toàn màn hình', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())))),
-      this.zoneEl, this.muckBtn, this.platesEl, this.rowsEl, this.tagsEl,
+      this.zoneEl, this.muckBtn, this.platesEl, this.rowsEl, this.tagsEl, this.countsEl,
       h('div.dock', this.warnEl, this.statusEl, this.actionsEl),
       this.wheel.el,
       h('div.corner', this.sortBtn, this.holdBtn, this.coverBtn),
@@ -333,14 +352,18 @@ export class GameView {
     this.stage.exit = p === PRESENTERS.tan ? { x: 5, z: -0.7 } : null;
     this.crowd.sync(view, i => this.rel(i), settings.avatar);
     this.stage.setItems(this.pov ? this.crowd.hold(p.items(this)) : p.items(this));
+    this.stage.setPlaque(p.plaque?.(this));
+    this.stage.setBoard(p.board?.(this));
     if (this.news) { this.crowd.events(view.gameId, this.news, v); this.news = null; }
     this.wheel.el.hidden = !this.pov || v.seat < 0;
-    if (!this.wheel.el.hidden) this.wheel.setLook(settings.avatar);
+    if (!this.wheel.el.hidden) { this.wheel.setNudge(!!getGame(view.gameId).nudge); this.wheel.setLook(settings.avatar); }
+    this.tick();
     this.title.textContent = `${getGame(view.gameId).name}, ván ${view.round}`;
     const spectator = v.seat < 0;
     this.statusEl.textContent = v.over ? '' : spectator ? 'Bạn đang xem, ván sau sẽ vào chơi' : p.status(this);
     this.statusEl.classList.toggle('mine', !v.over && v.turn === v.seat && !spectator);
     this.root.dataset.game = view.gameId;
+    this.root.classList.toggle('crowded', v.n > 6);
     const warn = !v.over && !spectator && p.warn?.(this);
     if (warn && this.warnEl.hidden) sound('warn');
     if (warn && this.warnText !== warn.text) this.warnEl.replaceChildren(h('b', warn.title), h('span', warn.text));
@@ -350,13 +373,15 @@ export class GameView {
     const sig = acts.map(a => [a.label, a.key, a.primary, a.disabled, a.round].join()).join('|');
     if (sig !== this.actSig) {
       this.actSig = sig;
-      this.actionsEl.replaceChildren(...acts.map((a, i) => h(`button${a.primary ? '.primary' : ''}${a.round ? '.num' : ''}`, { disabled: a.disabled, onclick: () => this.acts[i].run() }, a.icon && icon(a.icon), a.label, a.key && h('kbd', a.key))));
+      this.actionsEl.replaceChildren(...acts.map((a, i) => h(`button${a.primary ? '.primary' : ''}${a.chip ? `.chip.chip-${a.chip}` : a.round ? '.num' : ''}`, { disabled: a.disabled, onclick: () => this.acts[i].run() }, a.icon && icon(a.icon), a.label, a.key && h('kbd', a.key === 'Escape' ? 'Esc' : a.key))));
     }
     this.acts = acts;
+    this.root.classList.toggle('busy', acts.length > 3 && (!acts[0].round || !!acts[0].chip)); // nhiều nút: màn hẹp thì nâng lên khỏi ảnh nhân vật
     const holding = !spectator && !v.over && !v.mine;
     this.sortBtn.hidden = !p.sorts.length || !holding || !v.hand.length;
     this.coverBtn.setAttribute('aria-checked', settings.cover);
-    this.holdBtn.hidden = !settings.cover || spectator || v.over;
+    this.coverBtn.hidden = !!p.faceUp;
+    this.holdBtn.hidden = !settings.cover || p.faceUp || spectator || v.over;
     this.drawMuck();
     this.drawPlates();
     this.place();
@@ -410,8 +435,11 @@ export class GameView {
         this.plates.set(i, el);
       }
       const acting = !v.over && (v.turn === i || (v.turn === -1 && this.isActing(i)));
+      const mau = this.p.color?.(this, i);
+      if (mau) el.name.style.setProperty('--mau', mau);
+      el.name.classList.toggle('mau', !!mau);
       el.name.textContent = pl.name + (i === v.seat ? ' (bạn)' : '');
-      el.score.textContent = total(pl.score + (v.over ? 0 : v.side?.[i] ?? 0)); // Tá lả: điểm ăn tính ngay trong ván
+      el.score.textContent = total(pl.score + (v.over ? 0 : (this.p.side ? this.p.side(this) : v.side)?.[i] ?? 0)); // Tá lả, cá ngựa: có điểm ngay trong ván
       el.tag.textContent = pl.away ? 'Mất kết nối' : v.over && this.resultOpen ? fmt(v.result.deltas[i]) : this.p.seat(this, i) || '';
       el.tag.hidden = !el.tag.textContent;
       el.root.className = `plate${acting ? ' acting' : ''}${this.rel(i) === 0 ? ' home' : ''}${pl.away ? ' away' : ''}`;
@@ -426,30 +454,36 @@ export class GameView {
       b.textContent = text;
       b.className = `bubble ${type}`;
       b.hidden = false;
+      b.style.left = '';
+      if (this.rel(seat) !== 0) { // đừng để chữ tràn khỏi mép màn hình
+        const w = b.offsetWidth / 2 + 8, x = b.parentElement.offsetLeft;
+        b.style.left = `calc(50% + ${Math.max(w, Math.min(this.stage.w - w, x)) - x}px)`;
+      }
       b.getAnimations().forEach(a => a.cancel());
       b.animate([{ opacity: 0, transform: 'translate(-50%, 6px) scale(.9)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 180, easing: 'cubic-bezier(.2,.9,.3,1)' });
       clearTimeout(b.timer);
-      b.timer = setTimeout(() => { b.hidden = true; }, type === 'chop' ? 2400 : 1600);
+      b.timer = setTimeout(() => { b.hidden = true; }, type === 'giuc' ? 3200 : type === 'chop' ? 2400 : 1600);
     });
   }
 
   /** Đặt bảng tên theo vị trí ghế trong không gian 3D. */
   place() {
     if (!this.view) return;
-    const { w, h: H } = this.stage, free = w - (this.sidePanel && w > 900 ? PANEL_W : 0);
+    const { w, h: H } = this.stage;
     for (const [i, el] of this.plates) {
       const r = this.rel(i), me = r === 0, a = (r * 2 * Math.PI) / this.v.n, s = el.root.style;
       if (me) { s.left = ''; s.top = ''; continue; }
       const side = Math.abs(Math.sin(a)) > 0.8;
       const at = this.pov && this.crowd.anchor(i), pt = at ? this.stage.project(at.x, at.y, at.z) : this.stage.project(Math.sin(a) * (RX + 0.3), 0, side ? Math.cos(a) * RZ - 3.6 : Math.cos(a) * (RZ + (Math.cos(a) < 0 ? 0.7 : 0.2)));
+      if (!at && this.p.board && w < 700) pt.y = side ? 178 : 112; // bàn cờ choán hết bề ngang: bảng tên dồn lên trên
       const hw = el.root.offsetWidth / 2 + 8;
       // Đầu sát mép trên thì đặt bảng tên cạnh đầu, đừng che mặt
       if (at && w >= 700 && pt.y < 84) {
-        const out = pt.x < free / 2 - 40 ? -1 : 1;
+        const out = pt.x < w / 2 - 40 ? -1 : 1;
         pt.x = this.stage.project(at.x + out * 1.9, at.y - 1.4, at.z).x + out * hw;
         pt.y = 116;
       }
-      s.left = Math.max(hw, Math.min(free - hw, pt.x)) + 'px';
+      s.left = Math.max(hw, Math.min(w - hw, pt.x)) + 'px';
       s.top = Math.max(w < 700 || at ? 84 : 34, Math.min(H * (at ? 0.45 : 0.66), pt.y)) + 'px';
     }
     const rows = this.v.over ? null : this.p.rows?.(this), homes = this.stage.homes;
@@ -468,6 +502,28 @@ export class GameView {
       const p = px(x.u - x.w / 2, x.v + x.h / 2), tight = (x.gap / this.handW()) * w < 58;
       return h('span', { style: { left: `${p.x}px`, top: `${p.y}px` } }, tight ? 'Ăn' : this.p.tag(this, x.card));
     }));
+    const counts = this.p.counts?.(this) ?? [], live = new Set(counts.map(c => c.id));
+    for (const [id, el] of this.countEls) if (!live.has(id)) { el.remove(); this.countEls.delete(id); }
+    for (const c of counts) {
+      let el = this.countEls.get(c.id);
+      if (!el) { this.countEls.set(c.id, (el = h('b'))); this.countsEl.append(el); }
+      const mine = c.cards && homes.filter(x => c.cards.includes(x.card));
+      el.hidden = !!mine && !mine.length;
+      if (el.hidden) continue;
+      let p;
+      if (mine) { // bài trên tay: nằm vắt ở mép dưới
+        const u = mine.map(x => x.u), low = Math.min(...mine.map(x => x.v - x.h / 2));
+        p = px((Math.min(...u) + Math.max(...u)) / 2, low);
+        p.y = Math.min(p.y + (w < 700 ? -14 : 4), H - 34); // màn hẹp: đừng che nhãn của mình ngay bên dưới
+      } else { p = this.stage.project(c.x, c.y ?? 0, c.z); p.x += c.dir * 6; }
+      el.className = [c.tone, c.small && 'small', mine ? 'mine' : !c.dir ? 'over' : c.dir < 0 ? 'left' : 'right'].filter(Boolean).join(' ');
+      el.style.left = `${p.x}px`;
+      el.style.top = `${p.y}px`;
+      if (el.textContent !== c.text) {
+        el.textContent = c.text;
+        el.animate?.([{ scale: 1.35 }, { scale: 1 }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260, easing: 'cubic-bezier(.2,.8,.3,1)' });
+      }
+    }
     const top = homes.length ? Math.max(...homes.map(x => x.v + x.h / 2)) : -this.handH() / 2;
     this.root.style.setProperty('--hand-top', `${Math.round(H - (0.5 - top / this.handH()) * H) + (tags.length ? 16 : 0)}px`);
     const c = this.stage.project(0, 0, -0.7);
@@ -492,6 +548,8 @@ export class GameView {
       el.root.classList.toggle('hurry', on && left < 8000);
     }
     if (left != null && left < 8000 && !this.v.over && this.v.turn >= 0 && this.hurried !== this.seen) { this.hurried = this.seen; this.crowd.hurry(this.v.turn); }
+    const { v } = this, now = performance.now();
+    this.wheel.hurryBtn.hidden = !(this.wheel.nudge && !v.over && !this.wheel.open && v.turn >= 0 && v.turn !== v.seat && now - this.thinkAt > SLOW && now - (this.nudgedAt ?? -1e9) > NUDGE_GAP);
     if (this.nextEl && this.nextAt) this.nextEl.textContent = `Tự sang ván mới sau ${Math.max(0, Math.ceil((this.nextAt - performance.now()) / 1000))} giây`;
   }
 
@@ -499,47 +557,31 @@ export class GameView {
   openResult() {
     if (!this.v.over) return;
     const { result: r, seat, n } = this.v, P = this.view.players;
-    const who = i => (i === seat ? 'Bạn' : P[i].name), again = this.resultOpen, fin = this.p.finale?.(this);
+    const who = i => (i === seat ? 'Bạn' : P[i].name), again = this.resultOpen, fin = this.p.finale(this);
     this.resultOpen = true;
     this.nextEl = h('p.next-in');
-    const said = r.notes.filter(x => !fin || x.seat !== seat); // chuyện của mình đã ghi dưới chữ lớn
+    const said = r.notes.filter(x => !fin.told || x.seat !== seat); // chuyện của mình đã ghi dưới chữ lớn
     const notes = said.length ? h('ul.notes', said.map(x => h('li', x.seat == null ? x.text : `${who(x.seat)} ${x.text}${x.to != null ? ` (trả ${who(x.to)})` : ''}`))) : '';
     const buttons = h('div.result-actions', this.link.canNext() ? h('button.primary', { onclick: () => this.link.next() }, 'Ván mới', h('kbd', 'Enter')) : h('p', 'Chờ chủ xới bắt đầu ván mới'),
       this.link.stop && this.link.canNext() && h('button', { onclick: () => this.link.stop() }, 'Đổi trò'));
-    this.resultEl.className = fin ? `result finale ${fin.mood}${again ? '' : ' intro'}` : 'result';
-    if (fin) this.resultEl.replaceChildren(h('div.finale-in',
+    this.resultEl.className = `result finale ${fin.mood}${again ? '' : ' intro'}${n > 4 ? ' many' : ''}`;
+    this.resultEl.replaceChildren(h('div.finale-in',
       h(`h2${fin.title.length > 5 ? '.long' : ''}`, fin.title),
       fin.text && h('p.lead', fin.text),
       h('div.board',
         h('div.cols', { 'aria-hidden': 'true' }, h('span', ''), h('span', 'Ván này'), h('span', 'Tổng điểm')),
         h('ol', r.order.map(i => {
-          const [place, pts] = r.tags[i].split(' · ');
           return h(`li${i === seat ? '.me' : ''}`,
-            h('span.who', h('b', who(i)), h('small', [place, pts && `còn ${pts}`, r.side?.[i] && `điểm ăn ${fmt(r.side[i])}`].filter(Boolean).join(', '))),
+            h('span.who', h('b', who(i)), h('small', [this.p.tagText?.(r, i) ?? r.tags[i].replaceAll(' · ', ', '), r.side?.[i] && `điểm ăn ${fmt(r.side[i])}`].filter(Boolean).join(', '))),
             h(`span.delta.${r.deltas[i] > 0 ? 'up' : r.deltas[i] < 0 ? 'down' : 'zero'}`, fmt(r.deltas[i])),
             h('span.sum', total(P[i].score)));
         }))),
       notes, buttons,
-      h('div.finale-foot', h('button.look', { onclick: () => this.setAside(true) }, icon('eye'), 'Xem bài trên bàn'), this.nextAt ? this.nextEl : '')));
-    else {
-      const list = h('ol', r.order.map(i => h(`li${i === seat ? '.me' : ''}`,
-        h('span.who', h('b', who(i)), h('small', r.tags[i])),
-        h(`span.delta.${r.deltas[i] > 0 ? 'up' : r.deltas[i] < 0 ? 'down' : 'zero'}`, fmt(r.deltas[i])),
-        h('span.sum', total(P[i].score)))));
-      const chi = r.chiDeltas && h('table.chi-table', h('thead', h('tr', h('th', ''), ['Đầu', 'Giữa', 'Cuối'].map(x => h('th', x)))),
-        h('tbody', Array.from({ length: n }, (_, i) => h('tr', h('td', who(i)), r.chiDeltas.map(d => h('td', fmt(d[i])))))));
-      this.resultEl.replaceChildren(
-        h('h2', `${who(r.order[0])} ${r.title}`),
-        h('div.cols', { 'aria-hidden': 'true' }, h('span', ''), h('span', 'Ván này'), h('span', 'Tổng')),
-        list, chi || '', notes, buttons,
-        this.nextAt ? this.nextEl : '',
-      );
-    }
+      h('div.finale-foot', h('button.look', { onclick: () => this.setAside(true) }, icon('eye'), this.p.lookText ?? 'Xem bài trên bàn'), this.nextAt ? this.nextEl : '')));
     this.resultEl.hidden = !!this.aside;
     this.root.classList.add('ended');
-    if (fin?.confetti && !again) this.stopConfetti = confetti(this.root);
+    if (fin.confetti && !again) this.stopConfetti = confetti(this.root);
     this.drawPlates();
-    this.applyPose();
     this.tick();
   }
 
@@ -558,6 +600,5 @@ export class GameView {
     this.resultEl.hidden = true;
     this.root.classList.remove('ended');
     this.nextEl = null;
-    this.applyPose();
   }
 }

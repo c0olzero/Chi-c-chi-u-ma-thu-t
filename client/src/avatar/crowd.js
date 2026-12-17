@@ -12,7 +12,7 @@ export class Crowd {
     this.group = new THREE.Group();
     const fill = new THREE.DirectionalLight('#fff4e6', 0.7); // ánh sáng dịu từ phía người chơi cho rõ mặt
     fill.position.set(2, 7, 16);
-    this.group.add(fill);
+    this.group.add(fill, new THREE.HemisphereLight('#fff8ec', '#e0bd92', 0.4)); // phòng sáng sủa, bóng tối bớt gắt
     this.seats = new Map();
     this.timers = new Set();
     this.me = new Avatar(DEFAULT_AVATAR); // chỉ hiện trong nút cảm xúc
@@ -110,7 +110,7 @@ export class Crowd {
     if (!this.on) return;
     for (const e of list) {
       if (e.type === 'deal') { this.hush(); for (const a of [this.me, ...this.seats.values()]) a.calmDown(); }
-      if (['play', 'chop', 'draw', 'eat', 'ha', 'open', 'bet', 'ready'].includes(e.type) && e.seat != null) this.avatar(e.seat)?.reach();
+      if (['play', 'chop', 'draw', 'eat', 'ha', 'open', 'bet', 'ready', 'dice'].includes(e.type) && e.seat != null) this.avatar(e.seat)?.reach();
       this.later(react(gameId, e, v));
     }
   }

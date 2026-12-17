@@ -1,6 +1,6 @@
 # Chiếu bài Ma Thuật
 
-Game bài Việt Nam chạy trên trình duyệt, nhìn từ trên xuống trong không gian 3D: Tiến lên miền Nam, Tiến lên miền Bắc, Tá lả, Tấn, Ba cây, Binh xập xám. Chơi với máy, hoặc với bạn bè qua LAN và Internet, không cần đăng ký.
+Game bài Việt Nam chạy trên trình duyệt, nhìn từ trên xuống trong không gian 3D: Tiến lên miền Nam, Tiến lên miền Bắc, Tá lả, Tấn, Ba cây, Xì dách, Binh xập xám, và cờ Cá ngựa. Chơi với máy, hoặc với bạn bè qua LAN và Internet, không cần đăng ký.
 
 ## Chạy
 
@@ -24,6 +24,8 @@ Cần [Node.js](https://nodejs.org) 20 trở lên.
 | `shared/table.js` | Một bàn chơi: ván, điểm, đồng hồ, lượt của máy |
 | `server/` | Xới chơi và kết nối mạng. Máy chủ giữ bài, mỗi người chỉ nhận bài của mình |
 | `client/src/stage.js` | Sân khấu 3D |
+| `client/src/board.js` | Bàn cờ, ngựa, cốc và xúc xắc 3D của trò Cá ngựa |
+| `client/src/art/boards.js` | Các mẫu bàn cá ngựa (cách xếp ô, màu, hình vẽ) |
 | `client/src/games/` | Cách bày bài và nút bấm của từng trò |
 | `client/src/art/` | Mặt bài, lưng bài, mặt bàn |
 | `shared/avatar.js` | Các phần của nhân vật, ngoại hình ngẫu nhiên, danh sách cảm xúc |

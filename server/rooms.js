@@ -94,7 +94,7 @@ class Room {
     clearTimeout(this.nextTimer);
     this.nextTimer = null;
     if (!this.table) {
-      this.table = new Table({ gameId: this.game.id, options: this.options, players: this.lineup(), timed: true, onChange: () => this.onTable(), onEmote: (id, emo) => { for (const c of this.members) c.send({ t: 'emote', id, emo }); } });
+      this.table = new Table({ gameId: this.game.id, options: this.options, players: this.lineup(), timed: true, onChange: () => this.onTable(), onEmote: (id, emo, say) => { for (const c of this.members) c.send({ t: 'emote', id, emo, say }); } });
       this.table.start();
     } else this.table.start(this.lineup());
     this.sync();
@@ -202,7 +202,7 @@ export class Hub {
         c.avatar = cleanAvatar(m.avatar);
         return room?.table?.setAvatar(c.id, c.avatar);
       case 'emote':
-        return room?.table?.emote(c.id, m.emo);
+        return room?.table?.emote(c.id, m.emo, m.say);
       case 'create': {
         if (room) fail('Bạn đang ở trong một xới khác.');
         if (this.rooms.size >= MAX_ROOMS) fail('Máy chủ đã đầy xới, hãy thử lại sau.');

@@ -1,7 +1,8 @@
 import { getGame, cleanOptions } from './games/index.js';
 import { RuleError } from './cards.js';
-import { cleanAvatar, randomAvatar, isEmotion, replyTo } from './avatar.js';
+import { cleanAvatar, randomAvatar, isEmotion, replyTo, NUDGE } from './avatar.js';
 
+export const NUDGE_GAP = 3000; // mili giây giữa hai lần giục của một người
 export const BOT_NAMES = ['Cô Tám', 'Bác Ba', 'Anh Tư', 'Chị Năm', 'Chú Sáu', 'Dì Bảy', 'Ông Chín', 'Cậu Út'];
 
 /**
@@ -10,12 +11,14 @@ export const BOT_NAMES = ['Cô Tám', 'Bác Ba', 'Anh Tư', 'Chị Năm', 'Chú 
  * players: [{ id, name, bot, away, avatar }]
  */
 export class Table {
-  constructor({ gameId, options, players, rng = Math.random, timed = false, botDelay = [800, 1500], onChange = () => {}, onEmote = () => {} }) {
+  constructor({ gameId, options, players, rng = Math.random, timed = false, botDelay = [800, 1500], nudgeAfter = 12000, onChange = () => {}, onEmote = () => {} }) {
     this.game = getGame(gameId);
     if (!this.game) throw new RuleError('Trò chơi không tồn tại.');
-    Object.assign(this, { options: cleanOptions(this.game, options), players, rng, timed, botDelay, onChange, onEmote });
+    Object.assign(this, { options: cleanOptions(this.game, options), players, rng, timed, botDelay, nudgeAfter, onChange, onEmote });
     this.looks = new Map(); // ngoại hình của máy, giữ nguyên qua các ván
     this.emoted = new Map();
+    this.nudged = new Map();
+    this.nudgeKey = null;
     this.replies = new Set();
     this.scores = new Map();
     this.round = 0;
@@ -36,11 +39,23 @@ export class Table {
     }
     const winner = this.prev ? this.seatOf(this.prev.winner) : -1, loser = this.prev ? this.seatOf(this.prev.loser) : -1;
     const prev = winner < 0 ? null : { winner, loser: loser < 0 ? null : loser };
-    this.state = this.game.create(players.length, { rng: this.rng, opts: this.options, prev, round: this.round });
+    this.state = this.game.create(players.length, { rng: this.rng, opts: this.options, prev, round: this.round, house: this.nextHouse() });
     this.round++;
     this.settled = false;
     this.deadline = null;
     this.changed(1600);
+  }
+
+  /** Trò xoay nhà cái (houseRounds): nhớ theo người chứ không theo ghế, vì giữa các ván có người vào ra. */
+  nextHouse() {
+    const limit = this.game.houseRounds, n = this.players.length, h = this.house;
+    if (!limit) return undefined;
+    let seat = h ? this.seatOf(h.id) : Math.floor(this.rng() * n), round = 1;
+    if (h && seat < 0) seat = h.seat % n; // nhà cái đã rời bàn: người ngồi vào chỗ đó cầm cái
+    else if (h && h.round >= limit) seat = (seat + 1) % n;
+    else if (h) round = h.round + 1;
+    this.house = { id: this.players[seat].id, seat, round };
+    return { seat, round };
   }
 
   get over() { return !this.state || this.state.over; }
@@ -60,7 +75,7 @@ export class Table {
       this.prev = { winner: this.players[r.order[0]].id, loser: this.players[r.order[r.order.length - 1]].id };
     }
     this.settled = this.state.over;
-    this.schedule(extra);
+    this.schedule(extra + (this.game.pause?.(this.state) ?? 0)); // trò có hoạt cảnh dài: chờ diễn xong rồi mới tới lượt sau
     this.onChange();
   }
 
@@ -74,16 +89,28 @@ export class Table {
       this.deadline = this.timed && acting.length ? Date.now() + this.game.turnTime * 1000 + extra : null;
     }
     if (!acting.length) this.deadline = null;
+    this.planNudge(acting.length === 1 ? acting[0] : -1, key);
     for (const [seat, t] of this.timers) if (t.key !== key || !acting.includes(seat)) { clearTimeout(t.h); this.timers.delete(seat); }
     for (const seat of acting) {
       if (this.timers.has(seat)) continue;
       const p = this.players[seat], auto = !!(p.bot || p.away);
       if (!auto && !this.deadline) continue;
-      const [lo, hi] = this.botDelay;
+      const [lo, hi] = this.botDelay.map(x => x * (this.game.tempo ?? 1));
       const ms = auto ? extra + lo + this.rng() * (hi - lo) : Math.max(0, this.deadline - Date.now()) + 400;
       this.timers.set(seat, { key, h: setTimeout(() => this.auto(seat, auto), ms) });
     }
   }
+
+  /** Người thật nghĩ quá lâu thì một người máy lên tiếng giục, mỗi lượt một lần. */
+  planNudge(seat, key) {
+    const p = this.players[seat], bots = this.players.filter(x => x.bot);
+    const want = this.game.nudge && p && !p.bot && !p.away && bots.length ? key : null;
+    if (want === this.nudgeKey) return;
+    clearTimeout(this.nudgeTimer);
+    this.nudgeKey = want;
+    if (want != null) this.nudgeTimer = setTimeout(() => this.onEmote(bots[Math.floor(Math.random() * bots.length)].id, NUDGE.id, this.line()), this.nudgeAfter);
+  }
+  line() { return Math.floor(Math.random() * NUDGE.lines.length); }
 
   auto(seat, smart) {
     this.timers.delete(seat);
@@ -115,12 +142,19 @@ export class Table {
     if (this.state) this.onChange();
   }
 
-  /** Người chơi tỏ cảm xúc; thỉnh thoảng máy đáp lại. Bấm quá nhanh thì bỏ qua. */
-  emote(id, emo) {
-    const now = Date.now();
-    if (!this.state || this.seatOf(id) < 0 || !isEmotion(emo) || now - (this.emoted.get(id) ?? 0) < 600) return;
+  /** Đang chờ người khác đánh thì mới giục được. */
+  canNudge(seat) { return !!this.game.nudge && !this.over && !this.game.actors(this.state).includes(seat); }
+
+  /** Người chơi tỏ cảm xúc; thỉnh thoảng máy đáp lại. Bấm quá nhanh thì bỏ qua. say: câu giục, là số thứ tự trong NUDGE.lines. */
+  emote(id, emo, say) {
+    const now = Date.now(), seat = this.seatOf(id), nudge = emo === NUDGE.id;
+    if (!this.state || seat < 0 || !(nudge ? this.canNudge(seat) : isEmotion(emo)) || now - (this.emoted.get(id) ?? 0) < 600) return;
+    if (nudge && now - (this.nudged.get(id) ?? 0) < NUDGE_GAP) return;
     this.emoted.set(id, now);
-    this.onEmote(id, emo);
+    if (nudge) {
+      this.nudged.set(id, now);
+      this.onEmote(id, emo, Number.isInteger(say) && say in NUDGE.lines ? say : this.line());
+    } else this.onEmote(id, emo);
     for (const p of this.players) {
       if (!p.bot || Math.random() > 0.45) continue;
       const h = setTimeout(() => { this.replies.delete(h); this.onEmote(p.id, replyTo(emo)); }, 700 + Math.random() * 1300);
@@ -129,6 +163,8 @@ export class Table {
   }
 
   stop() {
+    clearTimeout(this.nudgeTimer);
+    this.nudgeKey = null;
     for (const h of this.replies) clearTimeout(h);
     this.replies.clear();
     for (const t of this.timers.values()) clearTimeout(t.h);

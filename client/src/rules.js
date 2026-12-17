@@ -6,6 +6,51 @@ const HEO = `<table><thead><tr><th>Bị chặt hoặc bị thối</th><th>Mất<
 <tr><td>[[2♠]]</td><td>1 điểm</td></tr><tr><td>[[2♣]]</td><td>2 điểm</td></tr><tr><td>[[2♦]]</td><td>3 điểm</td></tr><tr><td>[[2♥]]</td><td>4 điểm</td></tr><tr><td>Mỗi bộ hàng</td><td>4 điểm</td></tr></tbody></table>`;
 
 export const RULES = {
+  cangua: {
+    html: `
+<p class="lead">2–4 người, mỗi người một màu. Đổ xúc xắc, đưa hết ngựa chạy trọn một vòng rồi lên chuồng. Lên chuồng và đá ngựa người khác đều có điểm.</p>
+<h3>Đổ xúc xắc</h3>
+<ul>
+<li>Kéo cái cốc bên phải vào giữa bàn rồi thả, hoặc bấm “Đổ xúc xắc”.</li>
+<li>Thường chơi <b>hai xúc xắc</b>. Có thể đổi thành một con khi tạo bàn.</li>
+<li><b>Đổ thêm:</b> chơi hai con thì phải đổ được <b>hai mặt 6</b>; chơi một con thì đổ được 6.</li>
+</ul>
+<h3>Ra quân</h3>
+<ul>
+<li>Mỗi mặt <b>6</b> đưa được một con ngựa ra ô xuất quân, là ô tròn có mũi tên cạnh chuồng.</li>
+<li>Ô xuất quân nằm ngoài đường đua và của riêng bạn: ra quân không đá được ai, và đứng ở đó cũng không ai đá được. Ô này chỉ chứa một con.</li>
+</ul>
+<h3>Cách đi</h3>
+<ul>
+<li>Ngựa ra khỏi chuồng thì chạy về bên phải. Bấm con ngựa muốn đi, rồi bấm ô muốn tới.</li>
+<li><b>Chia nước:</b> đổ được 3 và 4 thì một con đi cả 7 ô, hoặc một con đi 3, con khác đi 4. Còn đi được thì phải đi. Chỉ có một cách đi thì trò chơi tự đi giúp.</li>
+<li><b>Cản:</b> không được nhảy qua ngựa khác, kể cả ngựa của mình.</li>
+<li><b>Đá:</b> dừng đúng ô có ngựa đối thủ thì đá con đó về chuồng. Không được dừng ở ô có ngựa của mình.</li>
+</ul>
+<h3>Luật thêm</h3>
+<p>Hai luật này bật sẵn, có thể tắt khi tạo bàn.</p>
+<ul>
+<li><b>Nhọt bay:</b> ngựa đang ở ô xuất quân hoặc ở một cửa chuồng bất kỳ, đổ được <b>1</b> thì bay thẳng tới cửa chuồng kế tiếp. Từ chỗ đứng tới đó phải trống hết.</li>
+<li><b>Đá hậu:</b> đối thủ đứng sau ngựa của bạn đúng bằng số đổ được, ở giữa không có con nào, thì đá được con đó về chuồng. Ngựa của bạn đứng yên. Tính cả tổng hai xúc xắc.</li>
+</ul>
+<h3>Lên chuồng</h3>
+<ul>
+<li>Đi hết vòng, ngựa phải dừng đúng <b>cửa chuồng</b>, là ô viền màu trước dãy số của bạn. Đổ dư thì con đó đứng yên. Đứng ở cửa chuồng vẫn có thể bị đá.</li>
+<li>Từ cửa chuồng, đổ được mấy thì lên đúng bậc đó. Đang ở bậc thấp, đổ số lớn hơn thì lên tiếp. Không nhảy qua được ngựa đứng ở bậc dưới.</li>
+<li>Trên các bậc chuồng không ai đá được.</li>
+</ul>
+<h3>Hết ván</h3>
+<p>Ngựa phải xếp kín các bậc cao nhất: 4 con thì ở bậc 6, 5, 4, 3; 3 con thì 6, 5, 4; 2 con thì 6, 5. Có người xếp kín là hết ván.</p>
+<h3>Tính điểm</h3>
+<ul>
+<li>Mỗi con ngựa lên chuồng: <b>+5</b>.</li>
+<li>Đá một con ngựa: <b>+1</b>. Bị đá một con: <b>−1</b>.</li>
+<li>Hết ván, ai nhiều điểm nhất thì đứng nhất. Bằng điểm thì người về đích trước đứng trên.</li>
+</ul>
+<h3>Ván dài hay ngắn</h3>
+<p>Bốn người, mỗi người 2 ngựa, hai xúc xắc thì chừng 10 phút. Chơi 4 ngựa có thể gần một tiếng, tắt hai luật thêm thì còn chừng nửa tiếng.</p>
+<p>Luật cá ngựa mỗi nơi một khác.</p>`,
+  },
   tlmn: {
     wiki: 'https://vi.wikipedia.org/wiki/B%C3%A0i_Ti%E1%BA%BFn_l%C3%AAn',
     html: `
@@ -96,12 +141,13 @@ export const RULES = {
 <h3>Điểm ăn</h3>
 <ul>
 <li>Ăn lá đầu được 1 điểm, lá thứ hai 2 điểm, lá thứ ba 4 điểm. Người bị ăn mất đúng số điểm đó.</li>
-<li>Ăn <b>cây chốt</b> luôn được 4 điểm, dù là lá ăn thứ mấy.</li>
+<li>Ăn <b>cây chốt</b>, hoặc bất kỳ lá nào đánh sau cây chốt, luôn được 4 điểm, dù là lá ăn thứ mấy.</li>
 <li>Điểm ăn tính ngay khi ăn và giữ nguyên dù cuối ván ai thắng.</li>
 </ul>
 <h3>Tính điểm</h3>
 <p>Nhì trả 1, ba trả 2, bét trả 3, móm trả 4 điểm cho người về nhất. Bằng điểm thì ai hạ trước xếp trên. Có người ù thì mỗi người trả 5 điểm. Nếu bạn cho người kế tiếp ăn đủ 3 lá rồi họ ù, bạn <b>đền</b> thay cho cả làng. Bàn 4 người thì đền 15 điểm, cộng điểm ăn 1 + 2 + 4 là mất 22 điểm.</p>
-<p>Ăn bài làm người <b>đã hạ phỏm</b> được đi thêm một lượt, rồi người đó ù, thì người vừa ăn cũng phải <b>đền</b> cả làng.</p>`,
+<p>Cho ăn cây chốt hoặc lá đánh sau cây chốt, rồi có người khác ù, thì người cho ăn cũng phải <b>đền</b> cả làng. Nhiều người cùng cho ăn thì người cho ăn sau cùng đền.</p>
+<p>Riêng khi ăn bài làm người <b>đã hạ phỏm</b> được đi thêm một lượt, rồi người đó ù, thì người vừa ăn phải <b>đền</b> cả làng.</p>`,
   },
   tan: {
     wiki: 'https://vi.wikipedia.org/wiki/B%C3%A0i_t%E1%BA%A5n',
@@ -150,6 +196,46 @@ export const RULES = {
 </dl>
 <h3>Nặn bài</h3>
 <p>Chạm từng lá để lật xem. Bấm <b>Mở bài</b> khi đã sẵn sàng; mọi người cùng mở xong thì tính điểm.</p>`,
+  },
+  xidach: {
+    wiki: 'https://vi.wikipedia.org/wiki/X%C3%AC_d%C3%A1ch',
+    html: `
+<p class="lead">Còn gọi là Xì lát. 2–8 người, mỗi người 2 lá rồi bốc thêm, sao cho gần 21 điểm nhất mà không vượt quá. Chơi <b>ngửa bài</b>: ai cũng thấy bài của nhau. Riêng nhà cái chỉ lộ một cây cho tới khi cả làng đánh xong.</p>
+<h3>Cầm cái xoay vòng</h3>
+<ul>
+<li>Không ai làm nhà cái mãi: mỗi người cầm cái <b>5 ván</b>, rồi chuyển cho người kế tiếp. Trước mặt nhà cái có tấm bảng NHÀ CÁI. Người cầm cái đầu tiên được chọn ngẫu nhiên.</li>
+<li>Những người còn lại là nhà con. Mỗi nhà con đặt 2, 4, 6, 8 hoặc 10 điểm trước khi chia, rồi so bài riêng với nhà cái.</li>
+</ul>
+<h3>Tính điểm</h3>
+<ul>
+<li>Lá 2 tới 10 tính theo số; J, Q, K tính 10. A tính 1, 10 hoặc 11, trò chơi tự chọn cách lợi nhất.</li>
+<li><b>Quắc:</b> quá 21 điểm, thấp hơn mọi bài khác.</li>
+</ul>
+<h3>Bài đặc biệt</h3>
+<dl>
+<dt>Xì bàn</dt><dd>Hai lá đầu là [[A♠ A♥]]. Lớn nhất.</dd>
+<dt>Xì dách</dt><dd>Hai lá đầu là A với 10, J, Q hoặc K: [[A♠ K♥]].</dd>
+<dt>Ngũ linh</dt><dd>Năm lá mà không quá 21 điểm: [[2♠ 3♦ A♣ 4♥ 6♠]]. Hơn mọi bài thường. Hai người cùng ngũ linh thì ai ít điểm hơn thắng.</dd>
+</dl>
+<h3>Cách đi</h3>
+<ul>
+<li>Nhà cái nhận một cây ngửa và một cây úp. Tắt luật <b>Nhà cái chia 1 cây úp 1 cây ngửa</b> thì nhà cái chỉ nhận một cây ngửa, cây còn lại chia sau.</li>
+<li>Nhà con có xì dách thì khỏi bốc, chờ nhà cái lật bài. Có xì bàn thì được chọn <b>ăn 2 lần</b> hoặc <b>tách bài</b>.</li>
+<li>Nhà con lần lượt <b>bốc</b> thêm hoặc <b>dằn</b>. Phải đủ 16 điểm mới được dằn. Quắc hoặc đủ năm lá là hết lượt.</li>
+<li>Cả làng đánh xong, nhà cái lật (hoặc nhận) cây thứ hai. Nhà cái có xì bàn hoặc xì dách thì so bài với cả làng và hết ván. Không có thì nhà con nào có được ăn ngay.</li>
+<li>Nhà cái đi sau cùng. Đủ 16 điểm thì được <b>xét</b> từng người (bấm vào bài của họ, hoặc bấm nút khi còn ít người), rồi bốc tiếp để xét những người còn lại.</li>
+<li>Nhà cái quắc hoặc đủ năm lá thì phải so với tất cả những người chưa xét.</li>
+</ul>
+<h3>Tách bài và gấp đôi</h3>
+<p>Chỉ dành cho nhà con, nhà cái không được dùng.</p>
+<ul>
+<li><b>Tách bài:</b> hai lá đầu giống nhau, hoặc hai lá cùng 10 điểm (10, J, Q, K lẫn nhau cũng được) thì tách được thành hai tay. Mỗi tay được chia thêm một lá, cược bằng số đã đặt và đánh lần lượt. Mỗi ván chỉ tách một lần. Sau khi tách, A với lá 10 tính là 21 điểm thường.</li>
+<li><b>Tách xì bàn:</b> mỗi lá A thành một tay, gặp lá 10 vẫn là xì dách ăn 1,5 lần, gặp A vẫn là xì bàn ăn 2 lần. Lời hơn nếu bài đẹp, nhưng mất phần ăn 2 lần đang có.</li>
+<li><b>Gấp đôi:</b> hai lá đầu được 8, 9, 10 hoặc 11 điểm thì được gấp đôi cược. Bạn chỉ nhận thêm đúng một lá rồi hết lượt, dù chưa đủ 16 điểm. Tay bài đã tách cũng được gấp đôi.</li>
+</ul>
+<h3>Ăn thua</h3>
+<p><b>Xì dách ăn 1,5 lần, xì bàn ăn 2 lần</b> số điểm đã đặt. Nhà cái có thì cả làng cũng trả như vậy, trừ người hòa hoặc có bài lớn hơn. <b>Thắng bằng ngũ linh ăn gấp 5</b>, nhà cái cũng vậy.</p>
+<p>Hơn nhà cái thì được số điểm đã đặt, kém thì mất, bằng nhau là hòa. Nhà con và nhà cái cùng quắc cũng hòa.</p>`,
   },
   xapxam: {
     wiki: 'https://vi.wikipedia.org/wiki/M%E1%BA%ADu_binh',

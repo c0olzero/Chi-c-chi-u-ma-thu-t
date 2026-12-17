@@ -1,13 +1,20 @@
 // Sân khấu 3D: bàn, lá bài, camera nhìn từ trên xuống và thao tác chạm/kéo bài trên tay.
 // Các trò chơi chỉ cần mô tả "lá nào nằm ở đâu" (setItems), sân khấu tự lo chuyển động.
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { W as TW, H as TH, R as TR, paintBack, paintFace } from './art/cards.js';
 import { getTable } from './art/tables.js';
 import { Studio } from './avatar/model.js';
+import { RaceBoard } from './board.js';
 
 export const CW = 1, CH = TH / TW; // kích thước lá bài trong không gian 3D
 export const RX = 9.4, RZ = 6.1; // nửa chiều rộng / sâu của mặt bàn
 const THICK = 0.011;
+const MAT_GROW = 1.46; // ngồi vào bàn thì trải chiếu rộng ra cho mọi người cùng ngồi trên chiếu
+const LIGHT = { env: 0.14, envPov: 0.34 }; // ánh sáng hắt từ căn phòng
+// Phòng sáng hơn thì giấy và cói phải sẫm bớt để không cháy trắng: [nhìn từ trên, ngồi vào bàn]
+const PAPER = [0.93, 0.67], PAPER_DIM = [0.6, 0.44], STRAW = [0.94, 0.74];
+const mix = ([a, b], k) => a + (b - a) * k;
 const TOP = { handD: 9, fov: 36 }; // khoảng cách từ camera tới mặt phẳng bài trên tay, góc mở ống kính
 // Góc nhìn người chơi: mắt ở sau chỗ ngồi, nhìn xuống giữa bàn; màn hình dọc thì mở rộng ống kính
 const POV = { handD: 4, fov: 42, fovTall: 62, eye: [0, 18.2, 14.2], at: [0, 0, -1.2], turn: 0.95 };
@@ -56,19 +63,23 @@ const MARKS = { an: '#ffc21a', sanh: '#1fb6d1', bo: '#4cc25a' };
 export class Stage {
   constructor(el) {
     this.el = el;
-    const rd = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }));
+    const rd = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }));
     rd.shadowMap.enabled = true;
     rd.shadowMap.type = THREE.PCFShadowMap;
     el.append(rd.domElement);
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#1c100c');
     this.camera = new THREE.PerspectiveCamera(TOP.fov, 1, 1, 120);
-    this.scene.add(new THREE.HemisphereLight('#fffaf2', '#a08a72', 1.35));
+    const room = new RoomEnvironment(), pm = new THREE.PMREMGenerator(rd);
+    this.scene.environment = pm.fromScene(room, 0.04).texture;
+    room.dispose();
+    pm.dispose();
+    this.scene.add(new THREE.HemisphereLight('#fffaf2', '#b89f84', 1.35));
     const sun = new THREE.DirectionalLight('#fff3df', 1.75);
     sun.position.set(-8, 19, 5); // chiếu từ phía người chơi để ánh phản chiếu không hắt vào camera
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 12, bottom: -12, near: 4, far: 40 });
+    Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 14, bottom: -14, near: 2, far: 44 });
     sun.shadow.radius = 5;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.012;
@@ -121,7 +132,8 @@ export class Stage {
       this.scene.remove(this.table);
       this.table.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
     }
-    const g = (this.table = new THREE.Group());
+    const g = (this.table = new THREE.Group()), bed = (this.bed = new THREE.Group());
+    g.add(bed);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.MeshStandardMaterial({ map: this.texture(def.floor(), def.floorRepeat * 2.4), roughness: def.floorRough, color: def.flat ? '#c4bab0' : '#b3a89c' }));
     floor.rotation.x = -Math.PI / 2;
     this.flat = !!def.flat;
@@ -134,7 +146,7 @@ export class Stage {
     const face = new THREE.Mesh(top, new THREE.MeshStandardMaterial({ map: this.texture(def.paint()), roughness: def.rough }));
     face.rotation.x = -Math.PI / 2;
     face.receiveShadow = true;
-    g.add(face);
+    bed.add(face);
     const side = new THREE.Shape(rrect(w + (def.flat ? 0.02 : 0.62), h + (def.flat ? 0.02 : 0.62), def.flat ? 0.14 : 3.1).getPoints(20));
     if (!def.flat) side.holes.push(rrect(w, h, r, THREE.Path));
     const rim = new THREE.Mesh(
@@ -144,10 +156,10 @@ export class Stage {
     rim.rotation.x = -Math.PI / 2;
     rim.position.y = def.flat ? -0.075 : -0.62;
     rim.castShadow = rim.receiveShadow = true;
-    g.add(rim);
+    bed.add(rim);
     this.lamp.intensity = def.rough < 0.5 ? 26 : 10;
     this.scene.add(g);
-    this.dirty = true;
+    this.updateCamera();
   }
 
   async setBack(id) {
@@ -226,6 +238,9 @@ export class Stage {
       c.position.lerp(p0, 1 - k);
       c.quaternion.slerp(q0, 1 - k);
     }
+    this.bed?.scale.set(this.flat ? 1 + (MAT_GROW - 1) * k : 1, 1, this.flat ? 1 + (MAT_GROW - 1) * k : 1);
+    this.tone(k);
+    this.scene.environmentIntensity = LIGHT.env + (LIGHT.envPov - LIGHT.env) * k;
     this.handD = TOP.handD + (POV.handD - TOP.handD) * k;
     // Bảng bên cạnh che bớt thì mở rộng ống kính để vẫn thấy đủ người
     const lens = (Math.atan(Math.tan(((POV.fovTall + (POV.fov - POV.fovTall) * wide) * Math.PI) / 360) * Math.min(1.5, w / free)) * 360) / Math.PI;
@@ -236,12 +251,81 @@ export class Stage {
     this.dirty = true;
   }
 
+  /** Chỉnh độ sáng của bài và chiếu theo ánh sáng của góc nhìn (k: 0 từ trên, 1 ngồi vào bàn). */
+  tone(k = this.toned ?? 0) {
+    this.toned = k;
+    this.board?.tone(k);
+    for (const c of this.cards) c.mesh.material[0].color.setScalar(mix(c.item?.dim ? PAPER_DIM : PAPER, k));
+    this.backMat.color.setScalar(mix(PAPER, k));
+    if (this.flat) this.bed?.children[0]?.material.color.setScalar(mix(STRAW, k));
+  }
+
   /** Vị trí trên màn hình (px) của một điểm trên bàn. */
   project(x, y, z) {
     const v = new THREE.Vector3(x, y, z), side = v.clone().applyMatrix4(this.camera.matrixWorldInverse);
     if (side.z > -0.5) return { x: side.x < 0 ? -1e4 : 1e4, y: this.h * 0.4 }; // sau lưng: chỉ biết bên nào
     v.project(this.camera);
     return { x: ((v.x + 1) / 2) * this.w, y: ((1 - v.y) / 2) * this.h };
+  }
+
+  /** Tấm bảng NHÀ CÁI dựng trên bàn: đế gỗ, thân sơn son, viền và chữ vàng nổi. at: { x, z, s } hoặc không có thì cất đi. */
+  setPlaque(at) {
+    if (!at && !this.plaque) return;
+    this.plaque ??= this.buildPlaque();
+    this.plaque.visible = !!at;
+    if (at) {
+      this.plaque.position.set(at.x, 0, at.z);
+      this.plaque.rotation.y = -at.x * 0.02; // hơi quay về giữa bàn để thấy cạnh bên
+      this.plaque.scale.setScalar(at.s);
+    }
+    this.dirty = true;
+  }
+
+  buildPlaque() {
+    const W = 1.5, H = 0.5, group = new THREE.Group(), board = new THREE.Group();
+    const solid = (shape, depth, bevel, color, opts) => {
+      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 10 }), new THREE.MeshStandardMaterial({ color, ...opts }));
+      m.castShadow = m.receiveShadow = true;
+      return m;
+    };
+    const gold = { roughness: 0.34, metalness: 0.45 }, ring = new THREE.Shape(rrect(W - 0.04, H - 0.04, 0.12).getPoints(10));
+    ring.holes.push(rrect(W - 0.12, H - 0.12, 0.07, THREE.Path));
+    const body = solid(rrect(W, H, 0.14), 0.26, 0.05, '#7d0d0a', { roughness: 0.85 }), frame = solid(ring, 0.05, 0.02, '#e0a531', gold);
+    frame.position.z = 0.31;
+    board.add(body, frame);
+    const c = document.createElement('canvas'), g = c.getContext('2d'), tex = this.texture(c);
+    c.width = 1024; c.height = 320;
+    document.fonts.load('800 100px "Be Vietnam Pro"', 'NHÀ CÁI').then(() => {
+      g.fillStyle = '#fff'; g.font = '800 182px "Be Vietnam Pro"'; g.textAlign = 'center';
+      g.fillText('NHÀ CÁI', 512, 232);
+      tex.needsUpdate = this.dirty = true;
+    });
+    // Chữ nổi: xếp chồng nhiều lớp mỏng, lớp dưới sẫm làm cạnh, lớp trên cùng sáng làm mặt
+    const sheet = new THREE.PlaneGeometry(2.72, 0.85), LAYERS = 12;
+    const side = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, color: '#8a5511', roughness: 0.5 }), top = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, color: '#ffd364', roughness: 0.4 });
+    for (let i = 0; i < LAYERS; i++) {
+      const m = new THREE.Mesh(sheet, i === LAYERS - 1 ? top : side);
+      m.position.z = 0.315 + i * 0.011;
+      m.castShadow = i === LAYERS - 1;
+      board.add(m);
+    }
+    board.rotation.x = -0.5;
+    board.position.set(0, 0.72, 0);
+    const base = solid(rrect(W + 0.12, 0.34, 0.1), 0.12, 0.04, '#5b2c14', { roughness: 0.5 });
+    base.rotation.x = -Math.PI / 2;
+    base.position.set(0, 0.04, 0.3);
+    group.add(board, base);
+    this.scene.add(group);
+    return group;
+  }
+
+  /** Bàn cá ngựa; opts: xem RaceBoard.sync, không có thì cất đi. */
+  setBoard(opts) {
+    if (!opts) { this.board?.dispose(); this.board = null; this.dirty = true; return; }
+    if (this.board && this.board.skin.id !== opts.skin) { this.board.dispose(); this.board = null; }
+    this.board ??= new RaceBoard(this, opts.skin);
+    this.board.sync(opts);
+    this.board.tone(this.toned ?? 0);
   }
 
   // ───────── Bài ─────────
@@ -272,12 +356,12 @@ export class Stage {
       c.zone = it.zone;
       c.item = it;
       this.applyFace(c);
-      c.mesh.material[0].color.set(it.dim ? '#a8a097' : '#ffffff');
       c.mesh.castShadow = !it.hand;
       if (it.mark && !c.frame) c.mesh.add((c.frame = new THREE.Mesh(this.frameGeo)));
       if (c.frame) { c.frame.visible = !!it.mark; if (it.mark) c.frame.material = this.frameMats[it.mark]; }
     }
     this.items = pairs;
+    this.tone();
     this.layout(instant);
   }
 
@@ -333,7 +417,7 @@ export class Stage {
   handMetrics() {
     const tan = Math.tan((this.fov * Math.PI) / 360), H = 2 * this.handD * tan, W = (H * this.w) / this.h, wide = this.w / this.h > 1.15;
     const free = (W * (this.w - Math.abs(this.shift.x))) / this.w;
-    return { H, W, wide, avail: free * (wide ? 0.66 : 0.95) };
+    return { H, W, wide, avail: free * (wide ? (this.poseTo.pov ? 0.6 : 0.66) : 0.95) };
   }
 
   handTarget(it, m) {
@@ -369,12 +453,19 @@ export class Stage {
     return null;
   }
 
+  /** Ngắm tia theo con trỏ. */
+  aim(e) {
+    const r = this.el.getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / this.w) * 2 - 1, 1 - ((e.clientY - r.top) / this.h) * 2), this.camera);
+    return this.ray;
+  }
   /** Lá trên bàn có thể kéo về tay hoặc bấm vào. */
   hitTable(e) {
     const cs = this.items.filter(([c, it]) => (it.grab && !c.tween) || it.tap);
-    if (!cs.length) return null;
-    const r = this.el.getBoundingClientRect();
-    this.ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / this.w) * 2 - 1, 1 - ((e.clientY - r.top) / this.h) * 2), this.camera);
+    if (!cs.length && !this.board) return null;
+    this.aim(e);
+    const spot = this.board?.hit(this.ray);
+    if (spot) return [null, { tap: spot, pull: spot === 'xucxac' }];
     const hit = this.ray.intersectObjects(cs.map(([c]) => c.mesh), false)[0];
     return hit ? cs.find(([c]) => c.mesh === hit.object) : null;
   }
@@ -413,7 +504,7 @@ export class Stage {
       if (!d) {
         const h = this.hit(e);
         const on = h ? null : this.hitTable(e);
-        el.style.cursor = h || on?.[1].tap ? 'pointer' : on ? 'grab' : '';
+        el.style.cursor = on?.[1].pull ? 'grab' : h || on?.[1].tap ? 'pointer' : on ? 'grab' : '';
         if (e.pointerType === 'mouse') hover(h ? h.card : null);
         return;
       }
@@ -423,6 +514,10 @@ export class Stage {
         const dx = e.clientX - d.x, across = 2 * Math.atan(Math.tan((this.fov * Math.PI) / 360) * this.camera.aspect);
         if (Math.abs(dx) > 6) d.moved = true;
         if (d.moved) { this.look.to = -POV.turn * Math.tanh(((dx / this.w) * across * 1.5) / POV.turn); el.style.cursor = 'grabbing'; }
+        return;
+      }
+      if (d.table?.[1].pull) { // cốc xúc xắc: đi theo con trỏ
+        if (d.pulled || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 9) { d.pulled = true; el.style.cursor = 'grabbing'; this.board?.drag(this.aim(e)); }
         return;
       }
       if (d.table && !d.table[1].grab && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 9) {
@@ -459,6 +554,7 @@ export class Stage {
       el.style.cursor = '';
       if (d.turn) { this.look.to = 0; if (!d.moved && e.type === 'pointerup') this.handlers.onEmpty?.(); return; }
       const done = e.type === 'pointerup', on = this.handlers;
+      if (d.pulled) { if (this.board?.drop() && done) on.onTable?.(d.table[1].tap); this.dirty = true; return; }
       if (g) {
         on.onDrag?.(null);
         const { u, v } = this.toHandPlane(e), over = this.overTable(e);
@@ -499,6 +595,7 @@ export class Stage {
       this.handlers.onResize?.();
     }
     if (this.actors?.update(dt)) this.dirty = true;
+    if (this.board?.update(now)) this.dirty = true;
     const step = c => {
       const t = c.tween;
       if (!t) return false;
