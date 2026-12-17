@@ -1,4 +1,4 @@
-import { suit, rank, isRed, fullDeck, shuffle, combos, fail, assertOwned, pushEvent, parse } from '../cards.js';
+import { suit, rank, isRed, fullDeck, shuffle, combos, fail, assertOwned, pushEvent, record, parse } from '../cards.js';
 
 const val = c => (rank(c) === 1 ? 14 : rank(c));
 export const sortHand = h => [...h].sort((a, b) => val(b) - val(a) || suit(b) - suit(a));
@@ -109,6 +109,7 @@ function apply(s, seat, a) {
   if (a?.type === 'edit') {
     if (!s.chi[seat]) fail('Bạn chưa xếp xong.');
     s.chi[seat] = null;
+    record(s, seat, 'Xếp lại');
     return;
   }
   if (a?.type !== 'submit') fail('Thao tác không hợp lệ.');
@@ -117,6 +118,7 @@ function apply(s, seat, a) {
   if (a.cards.length !== 13) fail('Phải xếp đủ 13 lá.');
   s.chi[seat] = splitChi(a.cards);
   pushEvent(s, 'ready', seat, 'Xếp xong', { place: s.chi.filter(Boolean).length });
+  record(s, seat, 'Xếp xong');
   if (s.chi.every(Boolean)) finish(s);
 }
 
@@ -166,6 +168,16 @@ function finish(s) {
     info: info.map(x => ({ white: x.white, foul: x.foul, names: x.ev.map(e => e.name) })),
   };
   pushEvent(s, 'win', order[0], '');
+  // Cả làng đã mở bài
+  info.forEach((x, i) => {
+    if (x.white) return record(s, i, `Tới trắng, ${x.white.name} #`, s.hands[i], { hot: true });
+    s.chi[i].forEach((c, k) => record(s, i, `${CHI_NAMES[k]} #, ${x.ev[k].name}`, c));
+    if (x.foul) record(s, i, 'Binh lủng', null, { bad: true });
+  });
+  for (const r of pair) {
+    const t = r.total * (village === r.i || village === r.j ? 2 : 1), [w, l] = t > 0 ? [r.i, r.j] : [r.j, r.i];
+    record(s, w, t ? `Ăn @ ${Math.abs(t)} điểm` : 'Hòa với @', null, { to: l });
+  }
 }
 
 const view = (s, seat) => ({

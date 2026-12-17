@@ -9,6 +9,7 @@ import { sound } from './sound.js';
 import { confetti } from './confetti.js';
 import { Crowd } from './avatar/crowd.js';
 import { EmotionWheel } from './wheel.js';
+import { LogPanel } from './log.js';
 import { NUDGE } from '@shared/avatar.js';
 import { NUDGE_GAP } from '@shared/table.js';
 
@@ -71,6 +72,7 @@ export class GameView {
     this.wheel.destroy();
     this.stage.setItems([], true);
     this.stage.setBoard(null);
+    this.stage.setChips();
     this.root.replaceChildren();
     this.root.hidden = true;
   }
@@ -285,9 +287,14 @@ export class GameView {
       if (e.type === 'keydown' && !e.repeat && (e.key === 'Escape' || e.key.toUpperCase() === 'R')) { e.preventDefault(); this.closeMuck(); }
       return; // đang xem bài đã bỏ thì không đánh nhầm bằng phím
     }
+    if (this.log.open) {
+      if (e.type === 'keydown' && !e.repeat && !document.body.classList.contains('panel-open') && (e.key === 'Escape' || e.key.toUpperCase() === 'L')) { e.preventDefault(); this.log.close(); }
+      return;
+    }
     if (e.type !== 'keydown' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || document.body.classList.contains('panel-open')) return;
     const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
     if (k === 'R' && this.p.muck && !this.v.over) return this.openMuck();
+    if (k === 'L') return this.openLog();
     if (k === 'C') return set({ cover: !settings.cover });
     if (k === 'V') return set({ view: this.pov ? 'top' : 'pov' });
     if (k === 'Enter' && e.target.closest?.('button')) return;
@@ -326,14 +333,15 @@ export class GameView {
     this.portrait = { canvas: this.wheel.face, avatar: this.crowd.me, opts: { zoom: 1 / 1.3, bg: null } };
     studio.live.add(this.portrait);
     this.resultEl = h('section.result', { 'aria-label': 'Kết quả ván bài', hidden: true });
+    this.log = new LogPanel({ ask: (round, from) => this.link.log(round, from), me: () => this.view.players[this.v.seat]?.id, color: i => this.p.color?.(this, i) });
     this.root.replaceChildren(
       h('div.top', h('div.top-l', btn('door', 'Rời bàn', () => this.link.leave()), this.title),
-        h('div.top-r', this.viewBtn, btn('book', 'Luật chơi', () => this.link.help()), btn('gear', 'Tuỳ chọn', () => this.link.options()), document.fullscreenEnabled && btn('full', 'Toàn màn hình', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())))),
+        h('div.top-r', this.viewBtn, btn('log', 'Nhật ký ván (phím L)', () => this.openLog()), btn('book', 'Luật chơi', () => this.link.help()), btn('gear', 'Tuỳ chọn', () => this.link.options()), document.fullscreenEnabled && btn('full', 'Toàn màn hình', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())))),
       this.zoneEl, this.muckBtn, this.platesEl, this.rowsEl, this.tagsEl, this.countsEl,
       h('div.dock', this.warnEl, this.statusEl, this.actionsEl),
       this.wheel.el,
       h('div.corner', this.sortBtn, this.holdBtn, this.coverBtn),
-      this.resultEl, this.muckEl,
+      this.resultEl, this.muckEl, this.log.el,
     );
     this.root.hidden = false;
   }
@@ -353,6 +361,7 @@ export class GameView {
     this.crowd.sync(view, i => this.rel(i), settings.avatar);
     this.stage.setItems(this.pov ? this.crowd.hold(p.items(this)) : p.items(this));
     this.stage.setPlaque(p.plaque?.(this));
+    this.stage.setChips(p.chips?.(this));
     this.stage.setBoard(p.board?.(this));
     if (this.news) { this.crowd.events(view.gameId, this.news, v); this.news = null; }
     this.wheel.el.hidden = !this.pov || v.seat < 0;
@@ -382,9 +391,16 @@ export class GameView {
     this.coverBtn.setAttribute('aria-checked', settings.cover);
     this.coverBtn.hidden = !!p.faceUp;
     this.holdBtn.hidden = !settings.cover || p.faceUp || spectator || v.over;
+    if (!this.stage.board?.busy) this.log.refresh(); // đang diễn thì chờ, kẻo lộ kết quả
     this.drawMuck();
     this.drawPlates();
     this.place();
+  }
+
+  openLog() {
+    this.closeMuck();
+    this.log.show(this.view.round);
+    sound('select');
   }
 
   // ───────── Xem chồng bài bỏ ─────────
@@ -516,7 +532,7 @@ export class GameView {
         p = px((Math.min(...u) + Math.max(...u)) / 2, low);
         p.y = Math.min(p.y + (w < 700 ? -14 : 4), H - 34); // màn hẹp: đừng che nhãn của mình ngay bên dưới
       } else { p = this.stage.project(c.x, c.y ?? 0, c.z); p.x += c.dir * 6; }
-      el.className = [c.tone, c.small && 'small', mine ? 'mine' : !c.dir ? 'over' : c.dir < 0 ? 'left' : 'right'].filter(Boolean).join(' ');
+      el.className = [c.tone, c.small && 'small', mine ? 'mine' : c.under ? 'under' : !c.dir ? 'over' : c.dir < 0 ? 'left' : 'right'].filter(Boolean).join(' ');
       el.style.left = `${p.x}px`;
       el.style.top = `${p.y}px`;
       if (el.textContent !== c.text) {
@@ -577,7 +593,7 @@ export class GameView {
             h('span.sum', total(P[i].score)));
         }))),
       notes, buttons,
-      h('div.finale-foot', h('button.look', { onclick: () => this.setAside(true) }, icon('eye'), this.p.lookText ?? 'Xem bài trên bàn'), this.nextAt ? this.nextEl : '')));
+      h('div.finale-foot', h('button.look', { onclick: () => this.setAside(true) }, icon('eye'), this.p.lookText ?? 'Xem bài trên bàn'), h('button.look', { onclick: () => this.openLog() }, icon('log'), 'Nhật ký ván'), this.nextAt ? this.nextEl : '')));
     this.resultEl.hidden = !!this.aside;
     this.root.classList.add('ended');
     if (fin.confetti && !again) this.stopConfetti = confetti(this.root);

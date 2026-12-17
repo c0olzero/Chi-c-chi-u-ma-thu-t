@@ -311,11 +311,12 @@ export class Avatar {
     this.breath = Math.sin(t * 1.9) * 0.012 * idle;
     const free = !this.holding;
     let right = m.right || (free ? [0.62, 0.72, 1.35] : [0.5, this.fan.y + 0.02, this.fan.z + 0.06]);
-    const left = this.holding ? [-0.28, this.fan.y - 0.16, this.fan.z + 0.1] : m.left || [-0.62, 0.72, 1.35];
+    let left = this.holding ? [-0.28, this.fan.y - 0.16, this.fan.z + 0.1] : m.left || [-0.62, 0.72, 1.35];
     if (this.reaching != null) {
       this.reaching += dt;
       if (this.reaching > 0.5) this.reaching = null; else right = [0.35, 1.25, 2.3];
     }
+    if (this.cup) [right, left] = [1, -1].map(s => [this.cup.x + s * 1.12, this.cup.y + 0.6, this.cup.z]); // hai tay ôm cốc xúc xắc
     p.right.lerp(V(...right), go);
     p.left.lerp(V(...left), go);
     this.applyPose();

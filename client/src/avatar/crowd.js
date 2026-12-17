@@ -97,6 +97,19 @@ export class Crowd {
     return out;
   }
 
+  /** Chỗ đáy cốc xúc xắc khi người ở ghế i cầm bằng hai tay; null nếu không có nhân vật ngồi đó. */
+  grasp(i) {
+    const a = this.on && this.seats.get(i);
+    return a ? new THREE.Vector3(0, this.stage.flat ? 0.8 : 0.95, 1.75).applyMatrix4(a.root.matrixWorld) : null;
+  }
+  /** Tay người ở ghế i giữ lấy cốc đang ở điểm at (nếu còn trong tầm tay); những người khác buông ra. */
+  grip(i, at) {
+    for (const [k, a] of this.seats) {
+      const p = k === i ? a.root.worldToLocal(at.clone()) : null;
+      a.cup = p && Math.hypot(p.x, p.z) < 3.6 ? p : null;
+    }
+  }
+
   avatar(seat) { return seat === this.seat && seat >= 0 ? this.me : this.seats.get(seat); }
   emote(seat, emo, opts) { if (this.on) this.avatar(seat)?.play(emo, opts); }
   later(list) {

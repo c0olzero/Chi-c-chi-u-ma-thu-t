@@ -242,6 +242,9 @@ export class Hub {
       case 'act':
         if (!room?.table) fail('Ván bài chưa bắt đầu.');
         return room.table.act(c.id, m.action);
+      case 'log':
+        if (room?.table) c.send({ t: 'log', log: room.table.logOf(m.round, m.from) });
+        return;
     }
   }
 }

@@ -309,16 +309,30 @@ const tan = {
 };
 
 // ───────── Ba cây ─────────
+const bcSpot = (t, i) => {
+  const { x, z, a } = at(t, i, t.v.n > 4 ? 7.1 : 7, 4.1), k = t.pov && innerWidth < innerHeight ? 3.9 : 99; // màn dọc: kéo bài hai bên vào cho khỏi tràn mép
+  return { x: Math.max(-k, Math.min(k, x)), z, a };
+};
+/** Phỉnh đặt cược (chỉ khi có cái): giữa bài của người đặt và giữa chiếu; của mình thì cạnh bài. */
+const bcChip = (t, i) => {
+  const tall = innerWidth < innerHeight;
+  if (i === t.v.seat) return tall ? { x: 0, z: 0.2, dir: 1 } : t.v.shown[i] ? { x: -2.75, z: 2.6, dir: -1 } : { x: -4.2, z: 4.6, dir: -1 };
+  const { x, z } = at(t, i, tall && t.pov ? 2.1 : 4.3, 2.05);
+  return { x, z, dir: Math.abs(x) < 1 || x > 0 === Math.abs(z) > 1 ? 1 : -1 };
+};
+const bcBets = v => (v.cai ? v.bets.map((n, i) => ({ n, i })).filter(b => b.n) : []);
 const baCay = {
   finale: scoreFinale,
   select: 'flip',
+  chips: t => bcBets(t.v).map(({ n, i }) => { const { x, z } = bcChip(t, i); return { id: `${t.view.round}:${i}`, n, k: 1, x, z, from: i === t.v.seat ? { x, z: z + 5 } : { x: x * 2.2, z: z * 2.2 } }; }),
+  counts: t => (innerWidth < innerHeight ? [] : bcBets(t.v).map(({ n, i }) => { const { x, z, dir } = bcChip(t, i); return { id: 'dat' + i, text: `Đặt ${n}`, tone: 'bet', dir, x: x + dir * 0.65, z }; })), // màn dọc: số ghi ở bảng tên
   dropVerb: () => 'mở bài',
   drop: t => (t.v.phase === 'bet' ? 'Chờ mọi người đặt điểm xong' : { type: 'open' }), // kéo ra giữa là mở bài
   sorts: [],
   items(t) {
     const { v } = t, out = [];
     for (let i = 0; i < v.n; i++) {
-      const me = i === v.seat, shown = v.shown[i], pos = at(t, i, v.n > 4 ? 7.1 : 7, 4.1), zone = 'hand:' + i;
+      const me = i === v.seat, shown = v.shown[i], pos = bcSpot(t, i), zone = 'hand:' + i;
       if (me && !shown) {
         if (v.phase === 'bet') continue;
         out.push(...t.order.map((card, k) => ({ card, face: t.visible && t.peek.has(card), zone: 'me', hand: { row: 0, i: k, n: 3 }, delay: t.fresh ? k * 160 : 0 })));
@@ -338,7 +352,7 @@ const baCay = {
   actions(t) {
     const { v } = t;
     if (v.seat < 0 || v.opened[v.seat]) return [];
-    if (v.phase === 'bet') return v.seat === v.banker || v.bets[v.seat] ? [] : [1, 2, 3, 4, 5].map(n => ({ label: `${n}`, round: true, run: () => t.act({ type: 'bet', amount: n }) }));
+    if (v.phase === 'bet') return v.seat === v.banker || v.bets[v.seat] ? [] : [1, 2, 3, 4, 5].map(n => ({ label: `${n}`, round: true, chip: n, run: () => t.act({ type: 'bet', amount: n }) }));
     return [
       !v.hand.every(c => t.peek.has(c)) && { label: 'Xem cả ba lá', run: () => { v.hand.forEach(c => t.peek.add(c)); t.refresh(); } },
       { label: 'Mở bài', key: 'Enter', primary: true, run: () => t.act({ type: 'open' }) },
@@ -346,16 +360,13 @@ const baCay = {
   },
   seat(t, i) {
     const { v } = t;
-    const bet = i === v.banker ? 'Cái' : v.cai && v.bets[i] ? `Đặt ${v.bets[i]}` : '';
+    const bet = i === v.banker ? 'Cái' : v.cai && v.bets[i] && innerWidth < innerHeight ? `Đặt ${v.bets[i]}` : ''; // màn ngang: ghi cạnh phỉnh
     return v.shown[i] ? [BC.score(v.shown[i], v.kieu).text, bet].filter(Boolean).join(' · ') : bet;
   },
 };
 
 // ───────── Xì dách ─────────
-const xdCon = v => v.settled.map((_, i) => (v.banker + 1 + i) % v.n).filter(i => i !== v.banker && !v.settled[i]);
-const xdCanCheck = v => v.phase === 'play' && v.turn === v.seat && v.seat === v.banker && !v.can.young;
-const xdTall = () => innerWidth < innerHeight; // màn dọc: ít chỗ. Nhiều nút Xét sẽ che mất bài trên chiếu nên nhà cái bấm thẳng vào bài (xdTap)
-const xdTap = v => xdCon(v).length > (xdTall() ? 1 : 3);
+const xdTall = () => innerWidth < innerHeight; // màn dọc: ít chỗ
 /** Chỗ đặt bài trên chiếu của ghế i. */
 const xdSpot = (t, i) => {
   const me = i === t.v.seat, { x, z } = at(t, i, t.v.n > 4 ? 6.6 : 6.2, 4.1), k = t.pov && xdTall() ? 3.9 : 99; // màn dọc: kéo bài hai bên vào cho khỏi tràn mép
@@ -364,19 +375,40 @@ const xdSpot = (t, i) => {
 const xdFrom = v => (v.opts.hole ? 'cai' : 'deck'); // cây thứ hai của nhà cái lật từ cây úp, hoặc chia từ nọc
 const xdGap = h => (h.length > 3 ? 0.5 : 0.66);
 const xdRow = (split, k, s) => (split ? (k - 0.5) * 0.85 * s : 0);
+/** Chỗ để phỉnh: giữa người đặt và bài của họ; của mình thì cạnh bài trên tay (màn dọc: dưới nọc). */
+const xdChip = (t, i) => {
+  const { v } = t;
+  const tall = xdTall(), { x, z, s } = xdSpot(t, i), top = Math.abs(x) < 1;
+  if (i === v.seat) return tall ? { x: -0.7, z: 1.35, dir: 1 } : { x: -Math.min(6.4, 1.6 + 0.87 * Math.max(2, v.hand.length + !!v.second[i])), z: 4.6, dir: -1 };
+  if (top && t.pov && v.n <= 5) return { x: -(((v.shown[i]?.length ?? 2) / 2) * 0.66 * s + 1.1), z, dir: -1 }; // cạnh bài, kẻo khuất sau đầu gối
+  if (!t.pov && (top || tall)) return { x: top ? -1.4 : x, z: z + 1.75 * s + (v.second[i] ? 0.5 : 0), dir: top || x > 1 ? -1 : 1 }; // nhìn từ trên: phía sau bài là bảng tên
+  return { x, z: z - 1.62 * s + (v.second[i] && v.n <= 5 ? xdRow(true, 0, s) : 0), dir: (x > 1) === Math.abs(z) > 2 ? 1 : -1 };
+};
+/** Mỗi tay một chồng phỉnh; gấp đôi thì thêm một phỉnh. */
+const xdStakes = (v, i) => (v.bets[i] ? (v.second[i] ? [0, 1] : [0]).map(k => (v.doubled[i][k] ? 2 : 1)) : []);
 const xiDach = {
   select: 'none',
   faceUp: true, // ai cũng thấy bài của nhau nên không có chuyện che bài
   sorts: [],
   /** Bảng NHÀ CÁI: dựng giữa người cầm cái và bài của họ. */
   plaque(t) {
-    const { v } = t, me = v.banker === v.seat, tall = t.pov && xdTall();
-    if (me) return tall ? { x: 0, z: 1.5, s: 0.8 } : v.n > 5 ? { x: 5.5, z: 5.6, s: 0.9 } : { x: 6.6, z: 4.4, s: 1 };
+    const { v } = t, me = v.banker === v.seat, tall = xdTall();
+    if (me) return tall ? t.pov ? { x: 0, z: 0.5, s: 0.62 } : { x: 0, z: 2.9, s: 0.9 } : v.n > 5 ? { x: 5.5, z: 5.3, s: 0.9 } : { x: 6.6, z: 4.1, s: 1 };
     const { x, z } = xdSpot(t, v.banker), s = v.n > 5 ? 0.85 : 1;
-    return { x, z: z - (v.n > 5 ? 1.75 : 1.85) * s, s };
+    if (!t.pov && (Math.abs(x) < 1 || tall)) return Math.abs(x) < 1 ? { x: tall ? -3.2 : -4, z: z + 0.4, s } : { x, z: z + 2, s }; // nhìn từ trên: phía sau bài là bảng tên
+    if (!tall && v.n > 5 && z > 2) return { x: x * 1.02, z: z + 1.9, s }; // ghế sát mình: phía trên là bài người khác
+    if (tall && z > 2) return { x: x + 0.4, z: 0.6, s: 0.75 }; // đừng chui dưới dòng trạng thái
+    return { x, z: z - (v.n > 5 ? 2.05 : 2.35) * s, s };
+  },
+  /** Phỉnh trước mặt từng nhà con. */
+  chips(t) {
+    return t.v.bets.flatMap((n, i) => {
+      const { x, z, dir } = xdChip(t, i), from = i === t.v.seat ? { x, z: z + 5 } : { x: x * 1.5, z: z * 1.5 - 1 };
+      return xdStakes(t.v, i).map((k, j) => ({ id: `${t.view.round}:${i}:${j}`, n, k, x: x + dir * j * 1.35, z, from }));
+    });
   },
   items(t) {
-    const { v } = t, out = deckStack(v.deckCount, 0, -0.75).map(c => ({ ...c, tap: 'deck' })), check = xdCanCheck(v);
+    const { v } = t, out = deckStack(v.deckCount, 0, -0.75).map(c => ({ ...c, tap: 'deck' }));
     for (let i = 0; i < v.n; i++) {
       const me = i === v.seat, hands = v.shown[i] && [v.shown[i], v.second[i]].filter(Boolean), split = hands?.length > 1;
       if (!hands) continue;
@@ -393,15 +425,22 @@ const xiDach = {
         hands.forEach((h, k) => h.forEach((card, j) => out.push({ card, face: true, zone: 'me', from: 'deck', hand: { row: 0, i: j + k * (hands[0].length + 1), n }, dim: idle(k) })));
         continue;
       }
-      const { x, z, s } = xdSpot(t, i), tap = check && i !== v.banker && !v.settled[i] ? 'xet:' + i : undefined;
-      hands.forEach((h, k) => out.push(...row(me && !split ? t.order : i === v.banker && v.hole ? [...h, null] : h, { x, z: z + xdRow(split, k, s), y: k * 0.1, s, gap: xdGap(h), zone: me ? 'me' : 'hand:' + i, from: 'deck', dim: idle(k) || (!v.over && v.settled[i]) }).map((c, j) => ({ ...c, tap, ...(i === v.banker && j === 1 && (c.card == null ? { zone: 'cai' } : { from: xdFrom(v) })) }))));
+      const { x, z, s } = xdSpot(t, i);
+      hands.forEach((h, k) => out.push(...row(me && !split ? t.order : i === v.banker && v.hole ? [...h, null] : h, { x, z: z + xdRow(split, k, s), y: k * 0.1, s, gap: xdGap(h), zone: me ? 'me' : 'hand:' + i, from: 'deck', dim: idle(k) || (!v.over && v.settled[i]) }).map((c, j) => ({ ...c, ...(i === v.banker && j === 1 && (c.card == null ? { zone: 'cai' } : { from: xdFrom(v) })) }))));
     }
     return out;
   },
   /** Số điểm cỡ lớn cạnh từng tay bài. */
   counts(t) {
-    const { v } = t, tall = t.pov && xdTall();
-    return v.shown.flatMap((first, i) => {
+    const { v } = t, tall = t.pov && xdTall(), sign = this.plaque(t);
+    const bets = v.bets.flatMap((n, i) => {
+      const piles = xdStakes(v, i);
+      if (!n || (xdTall() && v.n > 5)) return []; // màn dọc đông người: số trên mặt phỉnh là đủ
+      const { x, z, dir } = xdChip(t, i);
+      return [{ id: 'dat' + i, text: `Đặt ${piles.map(k => k * n).join(' + ')}`, tone: 'bet', dir, x: x + dir * (0.65 + (piles.length - 1) * 1.35), z }];
+    });
+    const turn = { id: 'cai', text: `Ván ${v.houseRound}/${v.houseRounds}`, tone: 'house', under: true, dir: 0, x: sign.x, z: sign.z + 0.55 * sign.s };
+    return [turn, ...bets, ...v.shown.flatMap((first, i) => {
       if (!first) return [];
       const bx = XD.boxes(v, i), split = bx.length > 1, { x, z, s } = xdSpot(t, i), held = i === v.seat && !v.over && !v.settled[i];
       const dir = Math.abs(x) < 1 ? 1 : Math.sign(x) * (tall ? -1 : 1); // phía ngoài bài; màn dọc thì phía trong
@@ -410,12 +449,12 @@ const xiDach = {
         tone: sc.kind === 'quac' ? 'bust' : sc.kind !== 'diem' || sc.points === 21 ? 'best' : '',
         ...(held ? { cards: hand } : { dir, x: x + dir * (((hand.length + (i === v.banker && v.hole) - 1) / 2) * xdGap(hand) + 0.5) * s, z: z + xdRow(split, k, s) }),
       }));
-    });
+    })];
   },
-  /** Bấm nọc để bốc; nhà cái bấm bài nhà con để xét. */
-  table({ v }, name) {
+  /** Bấm nọc để bốc. */
+  table({ v }) {
     if (v.turn !== v.seat || v.phase !== 'play') return null;
-    return name === 'deck' ? (v.can.draw ? { type: 'draw' } : 'Không được bốc thêm') : { type: 'check', seat: +name.slice(4) };
+    return v.can.draw ? { type: 'draw' } : 'Không được bốc thêm';
   },
   status(t) {
     const { v } = t, house = v.banker === v.seat, count = `ván ${v.houseRound}/${v.houseRounds}`;
@@ -429,27 +468,22 @@ const xiDach = {
     if (!house && top === 'xiban' && v.can.split) return 'Xì bàn! Ăn 2 lần hay tách bài?';
     if (!house && (top === 'xiban' || top === 'xidach')) return `${mine}Bấm Dằn để đi tiếp`;
     if (v.can.young) return `${mine}Chưa đủ ${XD.MIN}, phải bốc thêm`;
-    return mine + (house ? (xdTap(v) ? 'Bấm vào bài để xét' : 'Xét bài hay bốc thêm?') : v.can.draw ? 'Bốc hay dằn?' : 'Hết bài để bốc');
+    return mine + (v.can.draw ? 'Bốc hay dằn?' : 'Hết bài để bốc');
   },
   actions(t) {
     const { v } = t;
     if (v.seat < 0) return [];
     if (v.phase === 'bet') return v.seat === v.banker || v.bets[v.seat] ? [] : XD.BETS.map(n => ({ label: `${n}`, round: true, chip: n, run: () => t.act({ type: 'bet', amount: n }) }));
     if (v.turn !== v.seat) return [];
-    const { young, split, double } = v.can, draw = { label: 'Bốc', key: 'B', primary: young, disabled: !v.can.draw, run: () => t.act({ type: 'draw' }) };
+    const { young, split, double } = v.can, safe = young || (v.can.draw && (v.at[v.seat] ? v.second : v.shown)[v.seat].reduce((sum, c) => sum + Math.min(rank(c), 10), 0) <= 11); // safe: bốc lá nào cũng không quắc
+    const draw = { label: 'Bốc', key: 'B', primary: safe, disabled: !v.can.draw, run: () => t.act({ type: 'draw' }) };
     if (v.seat !== v.banker && split && XD.boxes(v, v.seat)[0].score.kind === 'xiban') return [{ label: 'Tách bài', key: 'T', run: () => t.act({ type: 'split' }) }, { label: 'Ăn 2 lần', key: 'Enter', primary: true, run: () => t.act({ type: 'stand' }) }];
-    if (v.seat !== v.banker) return [split && { label: 'Tách bài', key: 'T', run: () => t.act({ type: 'split' }) }, double && { label: 'Gấp đôi', key: 'G', run: () => t.act({ type: 'double' }) }, draw, { label: 'Dằn', key: 'Enter', primary: !young, disabled: young, run: () => t.act({ type: 'stand' }) }].filter(Boolean);
-    const left = xdCon(v);
-    return [
-      ...(left.length > 1 && !xdTap(v) ? left.map(i => ({ label: `Xét ${t.name(i)}`, disabled: young, run: () => t.act({ type: 'check', seat: i }) })) : []),
-      draw,
-      { label: left.length > 1 ? 'Xét hết' : `Xét ${t.name(left[0])}`, key: 'Enter', primary: !young, disabled: young, run: () => t.act({ type: 'checkall' }) },
-    ];
+    return [split && { label: 'Tách bài', key: 'T', run: () => t.act({ type: 'split' }) }, double && { label: 'Gấp đôi', key: 'G', run: () => t.act({ type: 'double' }) }, draw, { label: 'Dằn', key: 'Enter', primary: !safe, disabled: young, run: () => t.act({ type: 'stand' }) }].filter(Boolean);
   },
   seat(t, i) {
     const { v } = t, bx = v.shown[i] && XD.boxes(v, i), house = i === v.banker;
-    const role = house ? `Cái ${v.houseRound}/${v.houseRounds}` : v.bets[i] ? `Đặt ${bx ? bx.map(b => b.stake).join('+') : v.bets[i]}` : '';
-    return [role, bx?.filter(b => b.score.kind !== 'diem').map(b => b.score.text.replace(/ \d+$/, '')).join(' và ')].filter(Boolean).join(' · ');
+    return [house && 'Cái', // số điểm đặt và số ván cầm cái ghi ngay trên chiếu
+      bx?.filter(b => b.score.kind !== 'diem').map(b => b.score.text.replace(/ \d+$/, '')).join(' và ')].filter(Boolean).join(' · ');
   },
   finale(t) {
     const { v } = t, { seat, banker } = v, P = t.view.players, d = seat < 0 ? 0 : v.result.deltas[seat], bx = seat < 0 ? [] : XD.boxes(v, seat);
@@ -528,13 +562,15 @@ const xapXam = {
 };
 
 // ───────── Cá ngựa ─────────
+/** Chỗ để cốc trên chiếu: mình, bên phải, đối diện, bên trái. */
+const CUP_AT = { wide: [[9.8, 0, 4.4], [9.8, 0, -0.6], [-9.3, 0, -6.8], [-9.8, 0, -0.6]], tall: [[6, 0, 9.9], [6, 0, -6.6], [0, 0, -9.6], [-6, 0, 9.9]] };
 const cnBusy = t => !!t.stage.board?.busy;
 const cnMine = t => !t.v.over && t.v.turn === t.v.seat && !cnBusy(t);
 const cnRoll = ds => (ds.length > 1 ? `${ds[0]} và ${ds[1]}` : `${ds[0]}`);
 /** Chữ của một nước đi; short: khi đã chọn ngựa rồi. */
 const cnText = (t, m, short) => {
   const who = short ? '' : `Ngựa ${m.horse + 1}: `, kick = m.kick ? `, đá ${t.name(m.kick.seat)}` : '';
-  const what = m.kind === 'exit' ? 'ra quân' : m.kind === 'bay' ? 'nhọt bay' : m.kind === 'hau' ? `đá hậu ${t.name(m.kick.seat)}` : m.kind === 'climb' ? `lên bậc ${m.to - CN.GATE}` : m.to === CN.GATE ? `đi ${m.d} ô, tới cửa chuồng` : `đi ${m.d} ô${kick}`;
+  const what = m.kind === 'exit' ? 'ra quân' : m.kind === 'bay' ? `nhọt bay${kick}` : m.kind === 'hau' ? `đá hậu ${t.name(m.kick.seat)}, ${m.to === CN.GATE ? 'về thẳng cửa chuồng' : `lùi ${m.d} ô`}` : m.kind === 'climb' ? `lên bậc ${m.to - CN.GATE}` : m.to === CN.GATE ? `đi ${m.d} ô, tới cửa chuồng` : `đi ${m.d} ô${kick}`;
   return who + (short ? what[0].toUpperCase() + what.slice(1) : what);
 };
 const cnHorses = v => [...new Set(v.moves.map(m => m.horse))];
@@ -571,7 +607,12 @@ const caNgua = {
   board(t) {
     const tall = innerWidth < innerHeight, { v } = t, pick = !v.over && v.turn === v.seat;
     return {
-      view: v, key: `${t.view.round}|${v.n}`, seat: v.seat, skin: settings.board, pick, sel: pick && v.phase === 'move' ? cnPick(t) : null, cup: tall ? [6, 9.9] : [9.8, 4.4],
+      view: v, key: `${t.view.round}|${v.n}`, seat: v.seat, skin: settings.board, pick, sel: pick && v.phase === 'move' ? cnPick(t) : null,
+      // Cốc nằm trước mặt người tới lượt; ngồi vào bàn thì nằm trong tay nhân vật (màn hình dọc không thấy hai người hai bên)
+      rest: seat => {
+        const side = seat < 0 || v.seat < 0 ? 0 : (CN.ARMS[v.n][seat] - CN.ARMS[v.n][v.seat] + 4) % 4;
+        return (t.pov && !(tall && side % 2) && t.crowd.grasp(seat)) || CUP_AT[tall ? 'tall' : 'wide'][side];
+      },
       ...(t.pov ? (tall ? { cell: 0.6, z: -0.9 } : { cell: 0.7, z: -0.75 }) : tall ? { cell: 1.1, z: 2.8 } : { cell: 0.72, z: 0.2 }),
       onSay: (seat, text, type = 'play') => t.bubble(seat, text, type), onIdle: () => t.refresh(),
     };
@@ -593,7 +634,10 @@ const caNgua = {
     const { v } = t, d = t.stage.board?.landed, said = d ? `${d.seat === v.seat ? 'Bạn' : t.view.players[d.seat].name} đổ được ${cnRoll(d.values)}. ` : '';
     if (cnBusy(t)) return said || 'Đang đổ xúc xắc…';
     if (v.turn !== v.seat) return said + turnText(t);
-    if (v.phase === 'move') return `${v.left.length < v.dice.length ? `Còn ${cnRoll(v.left)}. ` : said}${cnPick(t) == null ? 'Bấm con ngựa muốn đi' : 'Chọn nước đi'}`;
+    if (v.phase === 'move') {
+      const wall = CN.flyBlock(v);
+      return `${v.left.length < v.dice.length ? `Còn ${cnRoll(v.left)}. ` : said}${wall == null ? '' : `Chưa nhọt bay được, ngựa của ${t.name(wall)} chắn đường. `}${cnPick(t) == null ? 'Bấm con ngựa muốn đi' : 'Chọn nước đi'}`;
+    }
     return d?.seat === v.seat ? `${said}Được đổ thêm lần nữa` : `${said}Đến lượt bạn, kéo cốc vào giữa bàn`;
   },
   actions(t) {

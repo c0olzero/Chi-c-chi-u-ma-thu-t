@@ -65,6 +65,15 @@ export function pushEvent(state, type, seat, text, extra) {
   if (state.events.length > 16) state.events.shift();
 }
 
+/**
+ * Ghi vào nhật ký của ván để xem lại. Ai cũng đọc được nên chỉ ghi những gì cả bàn đều thấy.
+ * Trong text: '#' là chỗ của lá bài (không có thì bài nằm cuối câu), '@' là tên người ở ghế to.
+ * cards: một nhóm lá, hoặc nhiều nhóm ứng với từng '#'. extra: { to, hot: nước đáng chú ý, bad, delta, end: dòng kết quả }
+ */
+export function record(state, seat, text, cards, extra) {
+  (state.log ??= []).push({ seat, text, ...(cards?.length ? { cards: structuredClone(cards) } : null), ...extra });
+}
+
 /** Điểm theo thứ hạng, tổng luôn bằng 0. */
 export const RANK_POINTS = { 2: [4, -4], 3: [4, 0, -4], 4: [4, 2, -2, -4] };
 export const PLACE_NAMES = ['Nhất', 'Nhì', 'Ba', 'Bét'];

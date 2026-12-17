@@ -72,6 +72,7 @@ class Net extends EventTarget {
         break;
       }
       case 'state': this.emit('state', m.view); break;
+      case 'log': this.emit('log', m.log); break;
       case 'emote': this.emit('emote', m); break;
       case 'error': this.emit('error', m.msg); break;
     }

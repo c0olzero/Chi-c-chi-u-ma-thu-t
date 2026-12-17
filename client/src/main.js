@@ -323,6 +323,7 @@ function playSingle(cfg) {
   openGame({
     act: a => { try { t.act('me', a); } catch (e) { if (!(e instanceof RuleError)) throw e; toast(e.message, 'bad'); } },
     emote: (emo, say) => t.emote('me', emo, say),
+    log: (round, from) => game?.log.got(structuredClone(t.logOf(round, from))),
     next: () => t.start(),
     canNext: () => true,
     leave: () => { closeGame(); show('single'); },
@@ -336,6 +337,7 @@ net.on('state', view => {
   if (!game) openGame({
     act: action => net.send('act', { action }),
     emote: (emo, say) => net.send('emote', { emo, say }),
+    log: (round, from) => net.send('log', { round, from }),
     next: () => net.send('start'),
     canNext: () => net.room?.hostId === net.id,
     leave: () => net.send('leave'),
@@ -343,6 +345,7 @@ net.on('state', view => {
   });
   game.update(view);
 });
+net.on('log', d => game?.log.got(d));
 net.on('emote', ({ id, emo, say }) => { if (id !== net.id) game?.emote(id, emo, say); }); // của mình đã hiện ngay khi bấm
 let sending;
 onSettings(p => {

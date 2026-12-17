@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { W as TW, H as TH, R as TR, paintBack, paintFace } from './art/cards.js';
 import { getTable } from './art/tables.js';
 import { Studio } from './avatar/model.js';
+import { Chips } from './chips.js';
 import { RaceBoard } from './board.js';
 
 export const CW = 1, CH = TH / TW; // kích thước lá bài trong không gian 3D
@@ -279,6 +280,12 @@ export class Stage {
       this.plaque.scale.setScalar(at.s);
     }
     this.dirty = true;
+  }
+
+  /** Phỉnh đặt cược trên chiếu, xem Chips.sync. */
+  setChips(list = []) {
+    if (!list.length && !this.chips) return;
+    (this.chips ??= new Chips(this)).sync(list);
   }
 
   buildPlaque() {
@@ -596,6 +603,7 @@ export class Stage {
     }
     if (this.actors?.update(dt)) this.dirty = true;
     if (this.board?.update(now)) this.dirty = true;
+    if (this.chips?.update(now)) this.dirty = true;
     const step = c => {
       const t = c.tween;
       if (!t) return false;

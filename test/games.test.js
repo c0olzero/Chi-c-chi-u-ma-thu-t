@@ -362,7 +362,7 @@ test('Xì dách: điểm và so bài', () => {
   assert.ok(cmp('K♠ 8♥', 'K♦ 7♥') > 0 && cmp('K♠ Q♥ 2♦', 'K♦ 6♥') < 0);
 });
 
-test('Xì dách: đặt, bốc, dằn, xét từng người', () => {
+test('Xì dách: đặt, bốc, dằn, nhà cái so với cả làng', () => {
   const fresh = XD.fromHands(['A♠ K♠', '2♠ 3♠'].map(parse), [], 0);
   assert.deepEqual(XD.xiDach.view(fresh, 1).shown, [null, null]); // chưa đặt xong thì chưa lật
   assert.deepEqual(XD.xiDach.view(fresh, 1).hand, []);
@@ -375,7 +375,6 @@ test('Xì dách: đặt, bốc, dằn, xét từng người', () => {
   const s = start(['10♠ 6♦', 'K♠ 5♦', 'A♠ K♥', '10♦ 9♦'], '9♠ 2♠ 3♠');
   assert.deepEqual(s.side, [0, 0, 0, 0]); // xì dách phải chờ nhà cái lật bài
   assert.equal(s.turn, 1);
-  assert.throws(() => go(s, 1, 'stand'), /16/);
   for (const i of [-1, 0, 3]) { // thấy bài nhà con, còn cây úp của nhà cái thì không ai thấy, kể cả nhà cái
     const seen = XD.xiDach.view(s, i);
     assert.deepEqual(seen.shown, [parse('10♠'), ...s.hands.slice(1)]);
@@ -387,14 +386,21 @@ test('Xì dách: đặt, bốc, dằn, xét từng người', () => {
   assert.equal(s.turn, 0);
   assert.deepEqual(s.side, [-6, 0, 6, 0]); // lật bài xong, xì dách ăn ngay 1,5 lần
   assert.deepEqual(XD.xiDach.view(s, 3).shown, s.hands);
-  assert.throws(() => go(s, 0, 'check', { seat: 2 }), /xét/);
-  for (const seat of [0, -1, 9, '1', undefined]) assert.throws(() => go(s, 0, 'check', { seat }));
-  go(s, 0, 'check', { seat: 1 });
-  assert.deepEqual(s.side, [-4, -2, 6, 0]);
+  for (const type of ['check', 'checkall']) assert.throws(() => go(s, 0, type, { seat: 1 })); // không còn xét từng người
   go(s, 0, 'draw'); // 18
   go(s, 0, 'draw'); // 21
-  go(s, 0, 'checkall');
+  go(s, 0, 'stand');
   assert.deepEqual(s.result.deltas, [2, -2, 6, -6]);
+  // Nhà con dằn lúc nào cũng được, nhà cái phải đủ 16
+  const low = start(['10♠ 2♦', '5♠ 4♦'], '3♠ A♦ 5♥');
+  go(low, 1, 'stand');
+  assert.throws(() => go(low, 0, 'stand'), /16/);
+  go(low, 0, 'draw'); // 15
+  assert.throws(() => go(low, 0, 'stand'), /16/);
+  assert.deepEqual(XD.xiDach.bot(XD.xiDach.view(low, 0)), { type: 'draw' });
+  go(low, 0, 'draw'); // 16
+  go(low, 0, 'stand');
+  assert.deepEqual(low.result.deltas, [2, -2]);
 
   const bj = start(['A♠ K♠', 'A♦ A♥', 'K♦ Q♦', 'A♣ Q♥'], '2♠');
   assert.equal(bj.turn, 1); // xì bàn được chọn ăn 2 lần hoặc tách
@@ -407,12 +413,13 @@ test('Xì dách: đặt, bốc, dằn, xét từng người', () => {
   go(one, 1, 'stand');
   assert.deepEqual(one.hands[0], parse('10♠ 9♥'));
   assert.equal(XD.xiDach.create(4, { rng: seeded(1), opts: { hole: false }, house: { seat: 2, round: 1 } }).hands[2].length, 1);
-  const b = start(['10♠ 6♦', 'K♠ 7♦', 'K♦ 6♥', '9♦ 6♠'], 'K♥ 4♠'); // máy cầm cái: ăn và chốt hòa trước, rồi bốc tiếp
-  go(b, 1, 'stand'); go(b, 2, 'stand'); go(b, 3, 'draw');
-  const step = () => XD.xiDach.bot(XD.xiDach.view(b, 0));
-  assert.deepEqual(step(), { type: 'check', seat: 2 });
-  go(b, 0, 'check', { seat: 2 }); assert.deepEqual(step(), { type: 'check', seat: 3 });
-  go(b, 0, 'check', { seat: 3 }); assert.deepEqual(step(), { type: 'draw' });
+  // Máy cầm cái: thua hết thì liều bốc, đang ăn hết thì dằn
+  const house = hands => { const b = start(hands, '2♥ 3♥'); for (let i = 1; i < b.n; i++) go(b, i, 'stand'); return XD.xiDach.bot(XD.xiDach.view(b, 0)).type; };
+  assert.equal(house(['10♠ 6♦', 'K♠ 7♦', 'K♦ 8♥']), 'draw');
+  assert.equal(house(['10♠ 7♦', 'K♠ 6♦', '9♦ 6♠']), 'stand');
+  // Máy làm nhà con: 13 điểm thì dằn khi cái lộ cây nhỏ, bốc khi cái lộ cây lớn
+  assert.equal(XD.xiDach.bot(XD.xiDach.view(start(['5♠ 6♦', 'K♠ 3♦'], '2♥'), 1)).type, 'stand');
+  assert.equal(XD.xiDach.bot(XD.xiDach.view(start(['10♠ 6♦', 'K♠ 3♦'], '2♥'), 1)).type, 'draw');
   const q = start(['10♠ 5♦', 'K♠ 7♦'], 'K♥'); // cái quắc
   go(q, 1, 'stand'); go(q, 0, 'draw');
   assert.deepEqual(q.result.deltas, [-2, 2]);
@@ -426,7 +433,7 @@ test('Xì dách: tách bài và gấp đôi', () => {
     return s;
   };
   const can = (s, i) => { const { split, double } = XD.xiDach.view(s, i).can; return [split, double]; };
-  for (const [hand, want] of [['8♠ 8♦', [true, false]], ['K♠ 10♦', [true, false]], ['J♠ Q♦', [true, false]], ['4♠ 4♦', [true, true]], ['9♠ 10♦', [false, false]], ['5♠ 6♦', [false, true]], ['4♠ 3♦', [false, false]], ['2♠ A♦', [false, false]]]) {
+  for (const [hand, want] of [['8♠ 8♦', [true, false]], ['K♠ 10♦', [true, false]], ['J♠ Q♦', [true, false]], ['4♠ 4♦', [true, true]], ['9♠ 10♦', [false, false]], ['5♠ 6♦', [false, true]], ['4♠ 3♦', [false, false]], ['2♠ A♦', [false, false]], ['A♠ 6♦', [false, false]], ['A♠ 7♦', [false, true]], ['8♠ A♦', [false, true]], ['A♠ 9♦', [false, true]]]) {
     assert.deepEqual(can(start(['9♠ 7♦', hand], '2♠ 3♠ 4♣'), 1), want, hand);
   }
   // Gấp đôi: đúng một lá rồi hết lượt, dù chưa đủ 16
@@ -434,7 +441,7 @@ test('Xì dách: tách bài và gấp đôi', () => {
   go(d, 1, 'double');
   assert.equal(d.turn, 0);
   assert.equal(d.hands[1].length, 3);
-  go(d, 0, 'checkall');
+  go(d, 0, 'stand');
   assert.deepEqual(d.result.deltas, [4, -4]);
   // Tách rồi gấp đôi một tay; K với A sau khi tách chỉ là 21 điểm thường
   const s = start(['10♠ 8♦', '8♠ 8♥'], '3♠ 10♦ K♣');
@@ -444,10 +451,10 @@ test('Xì dách: tách bài và gấp đôi', () => {
   go(s, 1, 'double'); // 21, ăn 4
   assert.deepEqual([s.turn, s.at[1]], [1, 1]);
   go(s, 1, 'stand'); // 18, hòa
-  go(s, 0, 'check', { seat: 1 });
+  go(s, 0, 'stand');
   assert.deepEqual(s.result.deltas, [-4, 4]);
   const k = start(['10♠ 8♦', 'K♠ Q♥'], 'A♠ 9♦');
-  go(k, 1, 'split'); go(k, 1, 'stand'); go(k, 1, 'stand'); go(k, 0, 'checkall');
+  go(k, 1, 'split'); go(k, 1, 'stand'); go(k, 1, 'stand'); go(k, 0, 'stand');
   assert.deepEqual(k.result.deltas, [-4, 4]);
   // Xì bàn: ăn 2 lần, hoặc tách mà mỗi tay vẫn tính xì dách, xì bàn
   const take = start(['10♠ 8♦', 'A♠ A♥'], '3♠ 4♣');
@@ -461,12 +468,12 @@ test('Xì dách: tách bài và gấp đôi', () => {
   assert.deepEqual(can(aces, 1), [false, false]);
   go(aces, 1, 'stand'); // A K: xì dách, +3
   go(aces, 1, 'stand'); // A 6: 17, -2
-  go(aces, 0, 'checkall');
+  go(aces, 0, 'stand');
   assert.deepEqual(aces.result.deltas, [-1, 1]);
   // Ngũ linh ăn gấp 5
   const n = start(['10♠ 8♦', '2♠ 3♥'], 'A♠ 4♦ 6♠');
   for (let i = 0; i < 3; i++) go(n, 1, 'draw');
-  go(n, 0, 'checkall');
+  go(n, 0, 'stand');
   assert.deepEqual(n.result.deltas, [-10, 10]);
   // Nhà cái không được tách hay gấp đôi
   const h = start(['5♠ 5♦', 'K♠ 7♥'], '2♠ 3♠');
@@ -563,21 +570,48 @@ test('Cá ngựa: nhọt bay và đá hậu', () => {
   assert.deepEqual(kinds([[14, -1], none], [1], nhot), [[0, 'bay', 1, 28, null]]);
   assert.deepEqual(kinds([[42, -1], none], [1], nhot), [[0, 'bay', 1, 56, null]]);
   assert.deepEqual(kinds([[0, -1], none], [1], {}), []);
-  assert.deepEqual(kinds([[5, -1], none], [1], nhot), []); // không đứng ở cửa chuồng
-  assert.deepEqual(kinds([[14, 20], none], [1], nhot), []); // có ngựa phía trước
-  assert.deepEqual(kinds([[14, -1], [56, -1]], [1], nhot), []); // đích cũng phải trống (cửa chuồng của ghế 1 là ô 28)
+  assert.deepEqual(kinds([[5, -1], none], [1], nhot), [[0, 'bay', 1, 14, null]]); // đứng đâu cũng bay tới cửa chuồng gần nhất
+  assert.deepEqual(kinds([[50, -1], none], [1], nhot), [[0, 'bay', 1, 56, null]]);
+  assert.deepEqual(kinds([[13, -1], none], [1], nhot), []); // còn 1 ô: đi thường cũng tới
+  assert.deepEqual(kinds([[56, -1], none], [1], nhot), []);
+  assert.deepEqual(kinds([[14, 20], none], [1], nhot), [[1, 'bay', 1, 28, null]]); // con sau bị con trước chắn
+  assert.deepEqual(kinds([[14, -1], [56, -1]], [1], nhot), [[0, 'bay', 1, 28, 1]]); // đối thủ đứng đúng cửa chuồng (ô 56 của ghế 1 là ô 28) thì bị đá
+  assert.deepEqual(kinds([[14, 28], none], [1], nhot).filter(m => m[0] === 0), []); // ngựa mình ở đó thì không
   assert.deepEqual(kinds([[0, -1], none], [2], nhot), []);
   // Ghế 1 ở ô 1 là ô 29 của ghế 0
-  assert.deepEqual(kinds([[33, -1], [1, -1]], [4], hau), [[0, 'hau', 4, 33, 1]]);
-  assert.deepEqual(kinds([[33, -1], [1, -1]], [3, 1], hau), [[0, 'hau', 4, 33, 1]]); // tính cả tổng
+  assert.deepEqual(kinds([[33, -1], [1, -1]], [4], hau), [[0, 'hau', 4, 29, 1]]); // lùi về chỗ con bị đá
+  assert.deepEqual(kinds([[33, -1], [1, -1]], [3, 1], hau), [[0, 'hau', 4, 29, 1]]); // tính cả tổng
   assert.deepEqual(kinds([[33, -1], [1, -1]], [3], hau), []);
   assert.deepEqual(kinds([[33, 31], [1, -1]], [4], hau), []); // có con chắn giữa
-  assert.deepEqual(kinds([[0, -1], [28, -1]], [1], hau), []); // ở ô xuất quân thì không đá hậu
+  // May mắn: vừa ra quân (hoặc mới đi vài ô) mà đá hậu được thì lùi về cửa chuồng mình. Ô 28 của ghế 1 là ô 56 của ghế 0
+  assert.deepEqual(kinds([[0, -1], [28, -1]], [1], hau), [[0, 'hau', 1, 56, 1]]);
+  assert.deepEqual(kinds([[0, -1], [25, -1]], [4], hau), [[0, 'hau', 4, 53, 1]]);
+  assert.deepEqual(kinds([[1, -1], [28, -1]], [1], hau), [[0, 'hau', 1, 56, 1]]);
+  assert.deepEqual(kinds([[3, -1], [26, -1]], [5], hau), [[0, 'hau', 5, 54, 1]]);
+  assert.deepEqual(kinds([[0, 56], [25, -1]], [4], hau), []); // ngựa mình chắn ở cửa chuồng
+  assert.deepEqual(kinds([[1, -1], [0, -1]], [1], hau), []); // ô xuất quân của người khác thì an toàn
+  const lucky = CN.fromHorses([none, [28, 40]], 0, { opts: hau });
+  cnRoll(lucky, 6, 1);
+  while (lucky.phase === 'move' && lucky.turn === 0) CN.caNgua.apply(lucky, 0, CN.caNgua.bot(CN.caNgua.view(lucky, 0), () => 0));
+  assert.deepEqual(lucky.horses, [[56, -1], [-1, 40]]);
   const s = CN.fromHorses([[33, -1], [1, 40]], 0, { opts: { ...one, ...hau } });
   cnRoll(s, 4);
   assert.equal(s.phase, 'move');
   CN.caNgua.apply(s, 0, { type: 'move', horse: 0, kind: 'hau', d: 4 });
-  assert.deepEqual([s.horses, s.turn, s.events.at(-1).type], [[[33, -1], [-1, 40]], 1, 'kick']);
+  assert.deepEqual([s.horses, s.turn, s.events.at(-1).type], [[[29, -1], [-1, 40]], 1, 'kick']);
+});
+
+test('Cá ngựa: máy tính trước cả hai xúc xắc để nhọt bay và đá hậu', () => {
+  const opts = { nhotbay: true, dahau: true }, play = (s, ...dice) => { cnRoll(s, ...dice); while (s.phase === 'move' && s.turn === 0) CN.caNgua.apply(s, 0, CN.caNgua.bot(CN.caNgua.view(s, 0), () => 0)); return s.horses; };
+  assert.deepEqual(play(CN.fromHorses([[14, -1], none], 0, { opts }), 1, 3)[0], [31, -1]); // bay rồi đi 3
+  assert.deepEqual(play(CN.fromHorses([[10, -1], none], 0, { opts }), 1, 4)[0], [28, -1]); // đi 4 tới cửa chuồng rồi bay
+  assert.deepEqual(play(CN.fromHorses([none, none], 0, { opts }), 6, 1)[0], [14, -1]); // vừa ra quân đã bay
+  // Đi 2 cho vừa tầm rồi đá hậu bằng 5, lùi về ô 29 (ô 1 của ghế 1)
+  assert.deepEqual(play(CN.fromHorses([[32, -1], [1, 40]], 0, { opts }), 2, 5), [[29, -1], [-1, 40]]);
+  // Không bật luật thì đi một mạch như thường
+  const s = CN.fromHorses([[10, -1], none]);
+  cnRoll(s, 1, 4);
+  assert.deepEqual([s.horses[0], s.turn], [[15, -1], 1]);
 });
 
 test('Cá ngựa: thắng khi kín bậc trên, xếp hạng, không lộ rng', () => {
@@ -594,4 +628,77 @@ test('Cá ngựa: thắng khi kín bậc trên, xếp hạng, không lộ rng', 
   z.kicks = [0, 7]; z.kicked = [7, 0];
   cnRoll(z, 5);
   assert.deepEqual([z.result.order, z.result.deltas, z.result.first], [[1, 0], [3, 12], 0]);
+});
+
+test('Nhật ký: mọi trò ghi đủ từng nước, không lộ bài kín, xem lại được ván trước', () => {
+  for (const g of GAMES) for (const opts of variants(g).slice(0, 8)) {
+    const rng = seeded(11), n = g.defaultPlayers, players = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'N' + i }));
+    const t = new Table({ gameId: g.id, options: opts, players, rng }), cardsOf = l => l.flatMap(e => e.cards ?? []).flat();
+    for (let r = 1; r <= 2; r++) {
+      t.start();
+      const s = t.state, seen = new Set();
+      // Những lá người ngoài nhìn thấy được trên bàn
+      const look = () => {
+        const v = g.view(s, -1), all = [v.trick?.cards, v.pile?.map(x => x.cards), v.discards, v.melds?.map(m => m.cards), v.eaten, v.last?.card, v.table?.map(x => [x.a, x.d]), v.discard, v.trump, v.shown, v.second, v.chi, v.hands];
+        for (const c of all.flat(4)) if (Number.isInteger(c)) seen.add(c);
+      };
+      let guard = 0;
+      while (!s.over) {
+        assert.ok(guard++ < 5000);
+        const seat = g.actors(s)[0], a = g.bot(g.view(s, seat), rng), had = s.log.length;
+        look();
+        t.act('p' + seat, a);
+        look();
+        assert.ok(s.log.length > had, `${g.id}: ${JSON.stringify(a)} không được ghi`);
+        const mine = s.log.slice(had).filter(e => e.seat === seat && !e.end);
+        if (a.type !== 'noswap') assert.ok(mine.length, g.id + JSON.stringify(a));
+        const played = a.type === 'submit' ? [] : [a.cards ?? (a.card != null ? [a.card] : [])].flat();
+        for (const c of played) seen.add(c); // đánh ra là cả bàn thấy, dù vòng kết thúc ngay và bài được dọn
+        for (const c of played) assert.ok(cardsOf(mine).includes(c), `${g.id}: thiếu lá ${label(c)}`);
+        const gift = s.log.filter(e => e.text.startsWith('Cúng')).flatMap(e => e.cards), swap = s.log.filter(e => e.text.startsWith('Đổi #')).flatMap(e => e.cards).flat();
+        if (!s.over) for (const c of cardsOf(s.log)) assert.ok(seen.has(c) || gift.includes(c) || swap.includes(c), `${g.id}: lộ lá ${label(c)}`);
+      }
+      for (const e of s.log) {
+        assert.ok(!/undefined|null|NaN/.test(e.text), e.text);
+        if (e.text.includes('@')) assert.ok(e.to >= 0 && e.to < n, g.id + ' ' + e.text);
+        const marks = e.text.split('#').length - 1;
+        assert.equal(marks, e.cards ? (Array.isArray(e.cards[0]) ? e.cards.length : 1) : 0, g.id + ' ' + e.text);
+      }
+      assert.deepEqual(s.log.filter(e => e.delta != null).map(e => e.delta), s.result.order.map(i => s.result.deltas[i]));
+      assert.ok(!('log' in g.view(s, 0)));
+    }
+    const now = t.logOf(2, 0), part = t.logOf(2, 3), old = t.logOf(1, 0);
+    assert.deepEqual([now.first, now.last, now.round, old.round], [1, 2, 2, 1]);
+    assert.deepEqual(part.items, now.items.slice(3));
+    assert.deepEqual([t.logOf('x', {}).round, t.logOf(2, -5).from, t.logOf(2, 1e9).from], [2, 0, 0]);
+    t.stop();
+  }
+});
+
+test('Cá ngựa: nói rõ ngựa nào chắn đường nhọt bay', () => {
+  const opts = { nhotbay: true }, block = (horses, ...dice) => { const s = CN.fromHorses(horses, 0, { opts }); s.left = dice; return CN.flyBlock(s); };
+  assert.equal(block([[0, -1], none], 1, 6), null);
+  assert.equal(block([[0, -1], [33, -1]], 1, 6), 1); // ô 33 của ghế 1 là ô 5 của ghế 0
+  assert.equal(block([[0, -1], [42, -1]], 1, 6), null); // đối thủ ngay cửa chuồng: bay tới đá
+  assert.equal(block([[0, -1], [41, -1]], 1), 1); // ngay trước cửa chuồng thì vẫn chắn
+  assert.equal(block([[14, 20], none], 1), null); // con ở 20 vẫn bay được
+  assert.equal(block([[14, 27], none], 1), 0); // ngựa của mình chắn, con ở 27 chỉ còn 1 ô
+  // Đổ 5 và 1 khi ngựa đang giữa đường: bay trước (còn một nước 5 thì tự đi) hay đi 5 trước đều được
+  for (const order of [['bay', 'go'], ['go', 'bay']]) {
+    const f = CN.fromHorses([[17, -1], none], 0, { opts });
+    cnRoll(f, 5, 1);
+    for (const kind of order) if (f.turn === 0) CN.caNgua.apply(f, 0, { type: 'move', horse: 0, kind, d: kind === 'bay' ? 1 : 5 });
+    assert.equal(f.horses[0][0], order[0] === 'bay' ? 33 : 28);
+  }
+  assert.equal(block([[0, 14], none], 1), null); // con đứng ở 14 vẫn bay được
+  assert.equal(block([[0, -1], [33, -1]], 2, 6), null);
+  const k = CN.fromHorses([[0, -1], [42, 3]], 0, { opts });
+  cnRoll(k, 1, 6);
+  CN.caNgua.apply(k, 0, { type: 'move', horse: 0, kind: 'bay', d: 1 });
+  assert.deepEqual([k.horses, k.kicks, k.log.at(-1).text], [[[14, -1], [-1, 3]], [1, 0], 'Ngựa 1 nhọt bay, đá @']);
+  // Đổ 1 và 6 mà đường trống: bay rồi vẫn còn 6 để đi tiếp hoặc ra quân
+  const s = CN.fromHorses([[0, -1], none], 0, { opts });
+  cnRoll(s, 1, 6);
+  CN.caNgua.apply(s, 0, { type: 'move', horse: 0, kind: 'bay', d: 1 });
+  assert.deepEqual(s.moves.map(m => [m.horse, m.kind, m.d]), [[0, 'go', 6], [1, 'exit', 6]]);
 });

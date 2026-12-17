@@ -1,4 +1,4 @@
-import { suit, rank, fullDeck, shuffle, fail, pushEvent, parse } from '../cards.js';
+import { suit, rank, fullDeck, shuffle, fail, pushEvent, record, parse } from '../cards.js';
 
 // So chất trong Ba cây: ♦ > ♥ > ♣ > ♠
 const SUIT_ORD = [0, 1, 3, 2];
@@ -29,6 +29,7 @@ export function fromHands(hands, opts = {}, banker = 0) {
     opened: Array(n).fill(false), phase: cai ? 'bet' : 'open', over: false, result: null, events: [], eventN: 0,
   };
   pushEvent(s, 'deal', null, '');
+  if (cai) record(s, null, '@ cầm cái', null, { to: banker });
   return s;
 }
 
@@ -39,6 +40,7 @@ function apply(s, seat, a) {
     if (!Number.isInteger(a.amount) || a.amount < 1 || a.amount > 5) fail('Chỉ được đặt từ 1 đến 5 điểm.');
     s.bets[seat] = a.amount;
     pushEvent(s, 'bet', seat, `Đặt ${a.amount}`, { amount: a.amount });
+    record(s, seat, `Đặt ${a.amount} điểm`);
     if (s.bets.every((b, i) => b || i === s.banker)) s.phase = 'open';
     return;
   }
@@ -48,6 +50,7 @@ function apply(s, seat, a) {
   s.opened[seat] = true;
   const sc = score(s.hands[seat], s.kieu);
   pushEvent(s, 'open', seat, sc.text, { points: sc.points ?? sc.value }); // ba tiên = 1000
+  record(s, seat, `Mở #, ${sc.text}`, s.hands[seat]);
   if (s.opened.every(Boolean)) finish(s);
 }
 

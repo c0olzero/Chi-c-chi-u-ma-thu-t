@@ -86,6 +86,10 @@ test('xới: tạo, liệt kê, vào, chơi, mất kết nối và quay lại', 
   await x.until(l => l.state);
   assert.equal(x.last.state.view.g.seat, -1);
   assert.deepEqual(x.last.state.view.g.hand, []);
+  x.send({ t: 'log', round: 1, from: 0 });
+  await x.until(l => l.log);
+  assert.ok(x.last.log.log.items.length > 0);
+  assert.equal(x.last.log.log.round, 1);
 
   for (const c of [on, back, x]) c.send({ t: 'leave' });
   await x.until(l => l.rooms.rooms.length === 0);

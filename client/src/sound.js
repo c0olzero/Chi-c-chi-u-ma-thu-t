@@ -60,7 +60,7 @@ const SOUNDS = {
   win: t => [0, 2, 3, 4, 5, 7].forEach((n, i) => pluck(t + i * 0.1, NOTES[n], 0.26, 1.4)),
   lose: t => [4, 3, 1, 0].forEach((n, i) => pluck(t + i * 0.15, NOTES[n] / 2, 0.24, 1.2)),
 };
-const ALIAS = { ha: 'eat', take: 'bad', open: 'play', check: 'play', split: 'play', reveal: 'play', double: 'draw', bet: 'select', ready: 'pass', out: 'eat', info: 'draw' };
+const ALIAS = { ha: 'eat', take: 'bad', open: 'play', split: 'play', reveal: 'play', double: 'draw', bet: 'select', ready: 'pass', out: 'eat', info: 'draw' };
 
 export function sound(name) {
   const fn = SOUNDS[ALIAS[name] || name];

@@ -1,4 +1,4 @@
-import { suit, rank, make, fullDeck, shuffle, without, fail, pushEvent, label, combos, placeName, parse } from '../cards.js';
+import { suit, rank, make, fullDeck, shuffle, without, fail, pushEvent, record, label, combos, placeName, parse } from '../cards.js';
 
 const pts = cs => cs.reduce((s, c) => s + rank(c), 0);
 export const sortHand = h => [...h].sort((a, b) => rank(a) - rank(b) || suit(a) - suit(b));
@@ -118,6 +118,7 @@ export function fromDeal(hands, deck, start, opts = {}) {
     eatenFrom: hands.map(() => []), side: hands.map(() => 0), extraBy: hands.map(() => null), late: [], melds: [], laid: [], mom: [], last: null, over: false, result: null, events: [], eventN: 0,
   };
   pushEvent(s, 'deal', null, '');
+  record(s, null, '@ đánh trước', null, { to: start });
   if (opts.uKhan !== false) for (let d = 0; d < n; d++) {
     const i = (start + d) % n;
     if (noCa(s.hands[i])) { declareU(s, i, 'ù khan'); break; }
@@ -159,6 +160,7 @@ function declareU(s, seat, how) {
   s.side.forEach((d, i) => { deltas[i] += d; });
   s.result = { side: s.side, title: how, order: [seat, ...s.hands.map((_, i) => i).filter(i => i !== seat)], deltas, tags: s.hands.map((_, i) => (i === seat ? 'Ù' : i === payer ? 'Đền' : 'Thua')), notes };
   pushEvent(s, 'win', seat, 'Ù!');
+  record(s, seat, how[0].toUpperCase() + how.slice(1) + (a?.melds.length ? ' ' + a.melds.map(() => '#').join(' ') : ''), a?.melds.map(sortHand), { hot: true });
 }
 
 function finish(s) {
@@ -208,10 +210,12 @@ function apply(s, seat, a) {
       s.eatenFrom[seat].push(from);
       s.last = null;
       pushEvent(s, 'eat', seat, `Ăn ${label(c)}, +${worth}`, { from, count: s.eaten[seat].length, points: worth });
+      record(s, seat, `Ăn # của @, +${worth} điểm`, [c], { to: from, hot: true });
     } else if (a?.type === 'draw') {
       if (!s.deck.length) return finish(s);
       s.hands[seat] = [...s.hands[seat], s.deck.pop()];
       pushEvent(s, 'draw', seat, '');
+      record(s, seat, 'Bốc bài'); // lá gì thì chỉ người bốc biết
     } else fail('Hãy ăn hoặc bốc bài.');
     s.phase = finalTurn(s, seat) && !laid ? 'ha' : 'discard';
     return;
@@ -234,6 +238,8 @@ function apply(s, seat, a) {
       if (!r.melds.length) s.mom.push(seat);
     } else s.mom = s.mom.filter(i => i !== seat);
     pushEvent(s, r.melds.length ? 'ha' : 'bad', seat, r.melds.length ? 'Hạ phỏm' : 'Móm!');
+    if (r.melds.length) r.melds.forEach(m => record(s, seat, 'Hạ phỏm #', sortHand(m)));
+    else record(s, seat, 'Móm', null, { bad: true });
     s.phase = 'discard';
     if (!s.hands[seat].length) declareU(s, seat, 'ù tròn');
     return;
@@ -249,6 +255,7 @@ function apply(s, seat, a) {
     m.cards = sortHand([...m.cards, a.card]);
     s.hands[seat] = without(s.hands[seat], [a.card]);
     pushEvent(s, 'play', seat, 'Gửi ' + label(a.card), { owner: m.owner });
+    record(s, seat, m.owner === seat ? 'Gửi # vào phỏm của mình' : 'Gửi # vào phỏm của @', [a.card], { to: m.owner });
     if (!s.hands[seat].length) declareU(s, seat, 'ù tròn');
     return;
   }
@@ -260,6 +267,7 @@ function apply(s, seat, a) {
   s.discards[seat].push(a.card);
   s.last = { card: a.card, seat };
   pushEvent(s, 'play', seat, '');
+  record(s, seat, 'Đánh #', [a.card]);
   if (laid && !s.hands[seat].length) return declareU(s, seat, 'ù');
   nextTurn(s);
 }
@@ -316,7 +324,7 @@ function bot(v) {
 }
 
 export const taLa = {
-  id: 'tala', name: 'Tá lả (Phỏm)', blurb: 'Ăn, bốc, đánh để ghép phỏm. Ít điểm nhất sau 4 vòng là thắng.', sample: parse('8♠ 8♦ 8♥ 4♣ 5♣ 6♣'),
+  leftover: true, id: 'tala', name: 'Tá lả (Phỏm)', blurb: 'Ăn, bốc, đánh để ghép phỏm. Ít điểm nhất sau 4 vòng là thắng.', sample: parse('8♠ 8♦ 8♥ 4♣ 5♣ 6♣'),
   minPlayers: 2, maxPlayers: 4, defaultPlayers: 4, turnTime: 35, nudge: true, create, apply, view, bot,
   actors: s => (s.over ? [] : [s.turn]),
   timeout: v => (v.phase === 'draw' ? { type: 'draw' } : bot(v)),

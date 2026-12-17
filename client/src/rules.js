@@ -30,8 +30,8 @@ export const RULES = {
 <h3>Luật thêm</h3>
 <p>Hai luật này bật sẵn, có thể tắt khi tạo bàn.</p>
 <ul>
-<li><b>Nhọt bay:</b> ngựa đang ở ô xuất quân hoặc ở một cửa chuồng bất kỳ, đổ được <b>1</b> thì bay thẳng tới cửa chuồng kế tiếp. Từ chỗ đứng tới đó phải trống hết.</li>
-<li><b>Đá hậu:</b> đối thủ đứng sau ngựa của bạn đúng bằng số đổ được, ở giữa không có con nào, thì đá được con đó về chuồng. Ngựa của bạn đứng yên. Tính cả tổng hai xúc xắc.</li>
+<li><b>Nhọt bay:</b> ngựa đứng ở đâu trên đường cũng vậy, đổ được <b>1</b> thì bay thẳng tới cửa chuồng gần nhất phía trước, của ai cũng được. Dọc đường phải trống hết. Đối thủ đứng đúng cửa chuồng sắp tới thì bị đá về chuồng.</li>
+<li><b>Đá hậu:</b> đối thủ đứng sau ngựa của bạn đúng bằng số đổ được, ở giữa không có con nào, thì đá được con đó về chuồng. Ngựa của bạn nhảy lùi về ô đó. Tính cả tổng hai xúc xắc. Hiếm mà may nhất: ngựa vừa ra quân, đá hậu trúng con đứng ngay sau lưng thì lùi về cửa chuồng mình hoặc gần đó, khỏi phải chạy cả vòng.</li>
 </ul>
 <h3>Lên chuồng</h3>
 <ul>
@@ -48,7 +48,7 @@ export const RULES = {
 <li>Hết ván, ai nhiều điểm nhất thì đứng nhất. Bằng điểm thì người về đích trước đứng trên.</li>
 </ul>
 <h3>Ván dài hay ngắn</h3>
-<p>Bốn người, mỗi người 2 ngựa, hai xúc xắc thì chừng 10 phút. Chơi 4 ngựa có thể gần một tiếng, tắt hai luật thêm thì còn chừng nửa tiếng.</p>
+<p>Bốn người, mỗi người 2 ngựa, hai xúc xắc thì chừng 6 đến 10 phút, chơi 4 ngựa thì chừng 15 phút. Tắt nhọt bay và đá hậu thì ván 4 ngựa dài hơn gấp đôi.</p>
 <p>Luật cá ngựa mỗi nơi một khác.</p>`,
   },
   tlmn: {
@@ -221,17 +221,16 @@ export const RULES = {
 <ul>
 <li>Nhà cái nhận một cây ngửa và một cây úp. Tắt luật <b>Nhà cái chia 1 cây úp 1 cây ngửa</b> thì nhà cái chỉ nhận một cây ngửa, cây còn lại chia sau.</li>
 <li>Nhà con có xì dách thì khỏi bốc, chờ nhà cái lật bài. Có xì bàn thì được chọn <b>ăn 2 lần</b> hoặc <b>tách bài</b>.</li>
-<li>Nhà con lần lượt <b>bốc</b> thêm hoặc <b>dằn</b>. Phải đủ 16 điểm mới được dằn. Quắc hoặc đủ năm lá là hết lượt.</li>
+<li>Nhà con lần lượt <b>bốc</b> thêm hoặc <b>dằn</b>, bao nhiêu điểm cũng dằn được. Quắc hoặc đủ năm lá là hết lượt.</li>
 <li>Cả làng đánh xong, nhà cái lật (hoặc nhận) cây thứ hai. Nhà cái có xì bàn hoặc xì dách thì so bài với cả làng và hết ván. Không có thì nhà con nào có được ăn ngay.</li>
-<li>Nhà cái đi sau cùng. Đủ 16 điểm thì được <b>xét</b> từng người (bấm vào bài của họ, hoặc bấm nút khi còn ít người), rồi bốc tiếp để xét những người còn lại.</li>
-<li>Nhà cái quắc hoặc đủ năm lá thì phải so với tất cả những người chưa xét.</li>
+<li>Nhà cái đi sau cùng. Chưa đủ <b>16 điểm</b> thì phải bốc, đủ rồi thì bốc tiếp hoặc dằn. Nhà cái dằn, quắc hoặc đủ năm lá là so bài với cả làng cùng một lúc.</li>
 </ul>
 <h3>Tách bài và gấp đôi</h3>
 <p>Chỉ dành cho nhà con, nhà cái không được dùng.</p>
 <ul>
 <li><b>Tách bài:</b> hai lá đầu giống nhau, hoặc hai lá cùng 10 điểm (10, J, Q, K lẫn nhau cũng được) thì tách được thành hai tay. Mỗi tay được chia thêm một lá, cược bằng số đã đặt và đánh lần lượt. Mỗi ván chỉ tách một lần. Sau khi tách, A với lá 10 tính là 21 điểm thường.</li>
 <li><b>Tách xì bàn:</b> mỗi lá A thành một tay, gặp lá 10 vẫn là xì dách ăn 1,5 lần, gặp A vẫn là xì bàn ăn 2 lần. Lời hơn nếu bài đẹp, nhưng mất phần ăn 2 lần đang có.</li>
-<li><b>Gấp đôi:</b> hai lá đầu được 8, 9, 10 hoặc 11 điểm thì được gấp đôi cược. Bạn chỉ nhận thêm đúng một lá rồi hết lượt, dù chưa đủ 16 điểm. Tay bài đã tách cũng được gấp đôi.</li>
+<li><b>Gấp đôi:</b> hai lá đầu được 8, 9, 10 hoặc 11 điểm, hoặc là A với 7, 8, 9 ([[A♠ 7♦]]) thì được gấp đôi cược. Bạn chỉ nhận thêm đúng một lá rồi hết lượt. Tay bài đã tách cũng được gấp đôi.</li>
 </ul>
 <h3>Ăn thua</h3>
 <p><b>Xì dách ăn 1,5 lần, xì bàn ăn 2 lần</b> số điểm đã đặt. Nhà cái có thì cả làng cũng trả như vậy, trừ người hòa hoặc có bài lớn hơn. <b>Thắng bằng ngũ linh ăn gấp 5</b>, nhà cái cũng vậy.</p>

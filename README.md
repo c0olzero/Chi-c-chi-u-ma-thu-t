@@ -25,6 +25,8 @@ Cần [Node.js](https://nodejs.org) 20 trở lên.
 | `server/` | Xới chơi và kết nối mạng. Máy chủ giữ bài, mỗi người chỉ nhận bài của mình |
 | `client/src/stage.js` | Sân khấu 3D |
 | `client/src/board.js` | Bàn cờ, ngựa, cốc và xúc xắc 3D của trò Cá ngựa |
+| `client/src/chips.js` | Phỉnh đặt cược 3D của trò Xì dách |
+| `client/src/log.js` | Nhật ký ván: xem lại mọi nước đi, lá đã đánh. Các trò ghi bằng `record` trong `shared/cards.js` |
 | `client/src/art/boards.js` | Các mẫu bàn cá ngựa (cách xếp ô, màu, hình vẽ) |
 | `client/src/games/` | Cách bày bài và nút bấm của từng trò |
 | `client/src/art/` | Mặt bài, lưng bài, mặt bàn |

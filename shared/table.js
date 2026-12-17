@@ -1,7 +1,8 @@
 import { getGame, cleanOptions } from './games/index.js';
-import { RuleError } from './cards.js';
+import { RuleError, record } from './cards.js';
 import { cleanAvatar, randomAvatar, isEmotion, replyTo, NUDGE } from './avatar.js';
 
+const KEEP = 10; // nhật ký giữ lại chừng này ván gần nhất
 export const NUDGE_GAP = 3000; // mili giây giữa hai lần giục của một người
 export const BOT_NAMES = ['Cô Tám', 'Bác Ba', 'Anh Tư', 'Chị Năm', 'Chú Sáu', 'Dì Bảy', 'Ông Chín', 'Cậu Út'];
 
@@ -23,6 +24,7 @@ export class Table {
     this.scores = new Map();
     this.round = 0;
     this.prev = null;
+    this.history = []; // nhật ký từng ván: { round, players, log }
     this.timers = new Map();
     this.deadline = null;
     this.state = null;
@@ -41,6 +43,8 @@ export class Table {
     const prev = winner < 0 ? null : { winner, loser: loser < 0 ? null : loser };
     this.state = this.game.create(players.length, { rng: this.rng, opts: this.options, prev, round: this.round, house: this.nextHouse() });
     this.round++;
+    this.history.push({ round: this.round, players: players.map(p => ({ id: p.id, name: p.name })), log: (this.state.log ??= []) });
+    if (this.history.length > KEEP) this.history.shift();
     this.settled = false;
     this.deadline = null;
     this.changed(1600);
@@ -72,6 +76,8 @@ export class Table {
     if (this.state.over && !this.settled) {
       const r = this.state.result;
       this.players.forEach((p, i) => this.scores.set(p.id, Math.round((this.scores.get(p.id) + r.deltas[i]) * 10) / 10));
+      for (const i of r.order) record(this.state, i, r.tags[i].replaceAll(' · ', ', ') + (this.game.leftover && this.state.hands[i].length ? ', còn #' : ''), this.game.leftover ? this.state.hands[i] : null, { delta: r.deltas[i], end: true });
+      for (const x of r.notes) record(this.state, x.seat, x.text + (x.to != null ? ' (trả @)' : ''), null, { to: x.to ?? undefined, end: true });
       this.prev = { winner: this.players[r.order[0]].id, loser: this.players[r.order[r.order.length - 1]].id };
     }
     this.settled = this.state.over;
@@ -169,6 +175,14 @@ export class Table {
     this.replies.clear();
     for (const t of this.timers.values()) clearTimeout(t.h);
     this.timers.clear();
+  }
+
+  /** Nhật ký một ván, từ dòng thứ from trở đi (người xem đã có phần trước). Không có ván đó thì lấy ván mới nhất. */
+  logOf(round, from) {
+    const h = this.history, r = h.find(x => x.round === round) ?? h.at(-1);
+    if (!r) return null;
+    const at = r.round === round && Number.isInteger(from) && from > 0 && from <= r.log.length ? from : 0;
+    return { round: r.round, first: h[0].round, last: h.at(-1).round, players: r.players, from: at, items: r.log.slice(at) };
   }
 
   viewFor(id) {

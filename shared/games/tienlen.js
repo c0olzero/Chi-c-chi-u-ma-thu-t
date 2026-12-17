@@ -1,4 +1,4 @@
-import { suit, rank, make, isRed, fullDeck, shuffle, without, combos, fail, assertOwned, pushEvent, RANK_POINTS, placeName, parse } from '../cards.js';
+import { suit, rank, make, isRed, fullDeck, shuffle, without, combos, fail, assertOwned, pushEvent, record, RANK_POINTS, placeName, parse } from '../cards.js';
 
 // Thứ tự trong Tiến lên: 3 < 4 < … < K < A < 2, ♠ < ♣ < ♦ < ♥
 export const tr = c => (rank(c) >= 3 ? rank(c) - 3 : rank(c) + 10);
@@ -195,6 +195,7 @@ export function fromHands(variant, hands, { opts = {}, lead } = {}) {
       const order = [w, ...hands.map((_, k) => k).filter(k => k !== w)];
       s.result = { title: `tới trắng: ${why}`, order, deltas: s.deltas, tags: hands.map((_, k) => (k === w ? 'Tới trắng' : 'Thua')), notes: [] };
       pushEvent(s, 'win', w, 'Tới trắng!');
+      record(s, w, `Tới trắng (${why}) #`, hands[w], { hot: true });
       break;
     }
   }
@@ -227,6 +228,7 @@ function apply(s, seat, a) {
     if (!s.trick) fail('Bạn được ra bài trước, không thể bỏ lượt.');
     s.passed[seat] = true;
     pushEvent(s, 'pass', seat, 'Bỏ lượt');
+    record(s, seat, 'Bỏ lượt');
     return advance(s, seat);
   }
   if (a?.type !== 'play') fail('Thao tác không hợp lệ.');
@@ -240,6 +242,7 @@ function apply(s, seat, a) {
 
   // Kèm vào sự kiện những gì cả bàn đều thấy, để nhân vật tỏ cảm xúc
   const about = { heo: isHeo(k), hang: isHang(k), len: k.cards.length, left: s.hands[seat].length - k.cards.length };
+  const lead = !s.trick, over = s.trick?.seat;
   let text = '', type = 'play';
   if (s.trick && (isHeo(s.trick) || isHang(s.trick)) && (s.variant === 'bac' || isHang(k))) {
     Object.assign(about, { to: s.trick.seat, chain: !!s.chop, freed: s.chop?.victim ?? null });
@@ -254,17 +257,20 @@ function apply(s, seat, a) {
   s.trick = { ...k, seat };
   s.pile.push({ seat, cards: k.cards });
   pushEvent(s, type, seat, text, about);
+  record(s, seat, lead ? 'Ra #' : type === 'chop' ? `${text.slice(0, -1)} @ bằng #` : 'Đè #', k.cards, type === 'chop' ? { to: over, hot: true } : null);
 
   if (!s.hands[seat].length) {
     const bad = s.variant === 'bac' && (k.type === 'tuquy' || k.cards.some(c => tr(c) === HEO));
     if (bad) {
       s.dq.push(seat);
       pushEvent(s, 'bad', seat, 'Về bằng ' + (k.type === 'tuquy' ? 'tứ quý' : 'heo') + ': thua chót!');
+      record(s, seat, 'Về bằng ' + (k.type === 'tuquy' ? 'tứ quý' : 'heo') + ', thua chót', null, { bad: true });
     } else {
       s.finished.push(seat);
       pushEvent(s, 'out', seat, s.finished.length === 1 ? 'Về nhất!' : 'Hết bài!', { place: s.finished.length });
+      record(s, seat, s.finished.length === 1 ? 'Hết bài, về nhất' : 'Hết bài', null, { hot: true });
       if (s.finished.length === 1 && s.variant === 'nam' && s.opts.cong !== false) {
-        for (let i = 0; i < s.n; i++) if (!s.played[i]) { s.cong.push(i); pushEvent(s, 'bad', i, 'Cóng!'); }
+        for (let i = 0; i < s.n; i++) if (!s.played[i]) { s.cong.push(i); pushEvent(s, 'bad', i, 'Cóng!'); record(s, i, 'Cóng', null, { bad: true }); }
       }
     }
     const left = s.hands.map((_, i) => i).filter(i => inPlay(s, i));
@@ -288,6 +294,7 @@ function advance(s, from) {
   s.passed.fill(false);
   s.turn = lead;
   pushEvent(s, 'newtrick', lead, '', { heo });
+  record(s, null, 'Vòng mới, @ ra trước', null, { to: lead });
 }
 
 function finish(s, left) {
@@ -367,6 +374,7 @@ function bot(v) {
 }
 
 const common = {
+  leftover: true, // hết ván còn bài trên tay: ghi vào nhật ký
   minPlayers: 2, maxPlayers: 4, defaultPlayers: 4, turnTime: 30, apply, view, bot,
   actors: s => (s.over ? [] : [s.turn]),
   timeout: v => (v.trick ? { type: 'pass' } : bot(v)),

@@ -1,4 +1,4 @@
-import { suit, rank, make, fullDeck, shuffle, fail, label, pushEvent, RANK_POINTS, placeName, parse } from '../cards.js';
+import { suit, rank, make, fullDeck, shuffle, fail, label, pushEvent, record, RANK_POINTS, placeName, parse } from '../cards.js';
 
 const HAND = 8;
 export const pow = c => (rank(c) === 1 ? 14 : rank(c));
@@ -29,6 +29,7 @@ export function fromDeal(hands, deck, { opts = {}, rng = Math.random, prev } = {
     main: 0, passed: new Set(), phase: 'attack', turn: 0, over: false, result: null, events: [], eventN: 0, tribute: null,
   };
   pushEvent(s, 'deal', null, '');
+  record(s, null, 'Lật chủ #', [s.trump]);
   s.attacker = prev?.winner ?? Math.floor(rng() * n);
   if (opts.cungChu && prev?.winner != null && prev?.loser != null) {
     const gift = hands[prev.loser].filter(c => suit(c) === s.trumpSuit).sort((a, b) => pow(b) - pow(a))[0];
@@ -37,6 +38,7 @@ export function fromDeal(hands, deck, { opts = {}, rng = Math.random, prev } = {
       hands[prev.winner].push(gift);
       hands[prev.loser].push(deck.pop());
       pushEvent(s, 'info', prev.loser, 'Cúng chủ ' + label(gift), { to: prev.winner });
+      record(s, prev.loser, 'Cúng chủ # cho @', [gift], { to: prev.winner });
     }
   }
   const white = hands.findIndex(h => h.filter(c => suit(c) === s.trumpSuit).length >= HAND);
@@ -45,6 +47,7 @@ export function fromDeal(hands, deck, { opts = {}, rng = Math.random, prev } = {
     const deltas = hands.map((_, i) => (i === white ? 8 * (n - 1) : -8));
     s.result = { title: 'thắng trắng: 8 lá chủ', order: [white, ...hands.map((_, i) => i).filter(i => i !== white)], deltas, tags: hands.map((_, i) => (i === white ? 'Thắng trắng' : 'Thua')), notes: [] };
     pushEvent(s, 'win', white, 'Thắng trắng!');
+    record(s, white, 'Thắng trắng, 8 lá chủ #', hands[white], { hot: true });
     return s;
   }
   const two = make(2, s.trumpSuit);
@@ -60,6 +63,7 @@ function startBout(s, attacker) {
   s.passed.clear();
   s.phase = 'attack';
   s.turn = attacker;
+  record(s, null, 'Lượt mới, @ tấn trước', null, { to: attacker });
 }
 
 /** Át chủ (hoặc K chủ khi Át chủ còn nằm dưới nọc) thì không đỡ được. */
@@ -69,6 +73,7 @@ function markOut(s, i) {
   if (active(s, i) && !s.hands[i].length && !s.deck.length) {
     s.finished.push(i);
     pushEvent(s, 'out', i, s.finished.length === 1 ? 'Về nhất!' : 'Hết bài!', { place: s.finished.length });
+    record(s, i, s.finished.length === 1 ? 'Hết bài, về nhất' : 'Hết bài', null, { hot: true });
   }
 }
 const remaining = s => s.hands.map((_, i) => i).filter(i => active(s, i));
@@ -88,13 +93,17 @@ function nextThrower(s) {
 function endBout(s, taken) {
   const cards = s.table.flatMap(x => (x.d == null ? [x.a] : [x.a, x.d]));
   if (taken) s.hands[s.defender].push(...cards);
-  else { s.discard.push(...cards); pushEvent(s, 'held', s.defender, '', { by: s.main, count: s.table.length }); }
+  else { s.discard.push(...cards); pushEvent(s, 'held', s.defender, '', { by: s.main, count: s.table.length }); record(s, s.defender, 'Đỡ được hết'); }
   s.table = [];
   const order = [s.attacker];
   order.push(s.defender);
   for (let d = 1; d < s.n; d++) { const i = (s.attacker + d) % s.n; if (i !== s.defender) order.push(i); }
   let drew = 0;
-  for (const i of order) if (active(s, i)) drew += take(s, i);
+  for (const i of order) if (active(s, i)) {
+    const k = take(s, i);
+    if (k) record(s, i, `Bốc ${k} lá`);
+    drew += k;
+  }
   for (const i of order) markOut(s, i);
   if (drew) pushEvent(s, 'draw', null, '');
   if (remaining(s).length <= 1) return finish(s);
@@ -121,14 +130,17 @@ function apply(s, seat, a) {
       s.hands[seat] = hand.map(c => (c === two ? s.trump : c));
       s.trump = s.deck[0] = two;
       pushEvent(s, 'info', seat, 'Đổi 2 chủ');
+      record(s, seat, 'Đổi # lấy #', [[two], [hand.includes(two) ? s.hands[seat][hand.indexOf(two)] : two]], { hot: true });
       return startBout(s, nextActive(s, seat)); // ai đổi thì mất lượt đi trước
     }
     if (a?.type !== 'noswap') fail('Hãy chọn đổi hoặc không đổi 2 chủ.');
+    record(s, seat, 'Không đổi 2 chủ');
     return startBout(s, s.attacker);
   }
   if (s.phase === 'defend') {
     if (a?.type === 'take') {
       pushEvent(s, 'take', seat, 'Ôm bài', { by: s.main, count: s.table.flatMap(x => (x.d == null ? [x.a] : [x.a, x.d])).length });
+      record(s, seat, 'Ôm #', s.table.flatMap(x => (x.d == null ? [x.a] : [x.a, x.d])), { bad: true });
       return endBout(s, true);
     }
     if (a?.type !== 'defend') fail('Bạn phải đỡ hoặc ôm bài.');
@@ -140,6 +152,7 @@ function apply(s, seat, a) {
     s.hands[seat] = hand.filter(c => c !== a.card);
     s.passed.clear();
     pushEvent(s, 'play', seat, '', { trump: suit(a.card) === s.trumpSuit });
+    record(s, seat, 'Đỡ # bằng #', [[open.a], [a.card]]);
     if (!s.hands[seat].length) return endBout(s, false);
     if (!nextThrower(s)) endBout(s, false);
     return;
@@ -149,6 +162,7 @@ function apply(s, seat, a) {
     if (!s.table.length) fail('Bạn là người tấn trước, phải ra bài.');
     s.passed.add(seat);
     pushEvent(s, 'pass', seat, 'Thôi');
+    record(s, seat, 'Thôi tấn');
     if (!nextThrower(s)) endBout(s, false);
     return;
   }
@@ -158,6 +172,7 @@ function apply(s, seat, a) {
   s.table.push({ a: a.card, d: null, by: seat });
   s.hands[seat] = hand.filter(c => c !== a.card);
   pushEvent(s, 'play', seat, s.table.length > 1 ? 'Tấn thêm' : 'Tấn!', { to: s.defender, count: s.table.length, trump: suit(a.card) === s.trumpSuit, hot: unstoppable(s, a.card) });
+  record(s, seat, s.table.length > 1 ? 'Tấn thêm #' : 'Tấn @ #', [a.card], { to: s.defender });
   markOut(s, seat);
   if (remaining(s).length <= 1) return finish(s);
   s.phase = 'defend';
@@ -201,7 +216,7 @@ function bot(v) {
 }
 
 export const tan = {
-  id: 'tan', name: 'Tấn', blurb: 'Tấn và đỡ theo chất chủ. Ai còn bài sau cùng là thua.', sample: parse('7♣ J♣ 2♥ A♥'),
+  leftover: true, id: 'tan', name: 'Tấn', blurb: 'Tấn và đỡ theo chất chủ. Ai còn bài sau cùng là thua.', sample: parse('7♣ J♣ 2♥ A♥'),
   minPlayers: 2, maxPlayers: 4, defaultPlayers: 4, turnTime: 30, create, apply, view, bot,
   actors: s => (s.over ? [] : [s.turn]),
   timeout: v => (v.phase === 'defend' ? { type: 'take' } : v.phase === 'attack' && v.table.length ? { type: 'pass' } : bot(v)),
