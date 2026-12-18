@@ -133,9 +133,12 @@ function nameField(big) {
   return h(`label.field${big ? '.name-big' : ''}`, h('span', 'Tên của bạn'), h('input', { value: settings.name, maxLength: 20, placeholder: 'Khách', autocomplete: 'off', spellcheck: false, onchange: save, oninput: save }));
 }
 
+// Bản thử nghiệm: gắn nhãn BETA lên logo và tên thẻ trình duyệt
+fetch('/api/info').then(r => r.json()).then(i => { if (i.beta) { document.documentElement.classList.add('is-beta'); document.title = `[BETA] ${document.title}`; } }).catch(() => {});
+
 // ───────── Các màn hình ─────────
 SCREENS.home = () => [
-  h('h1.brand', { tabIndex: -1 }, h('img', { src: '/logo.webp', width: 1200, height: 925, alt: 'Chiếu bài Ma Thuật. Bốn người chơi, 3 người thua, 1 người hòa', draggable: false })),
+  h('h1.brand', { tabIndex: -1 }, h('span.beta-tag', { ariaHidden: 'true' }, 'Beta'), h('img', { src: '/logo.webp', width: 1200, height: 925, alt: 'Chiếu bài Ma Thuật. Bốn người chơi, 3 người thua, 1 người hòa', draggable: false })),
   h('nav.menu',
     h('button', { onclick: () => show('single') }, 'Chơi đơn'),
     h('button', { onclick: () => { net.connect(); show('online'); } }, 'Chơi mạng'),

@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
+import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -11,6 +12,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'client', 'dist');
 const dev = process.argv.includes('--dev');
 const port = +process.env.PORT || 3000;
+/** Đang chạy từ nhánh thử nghiệm thì giao diện gắn nhãn BETA để khỏi nhầm với bản chính. */
+const beta = (() => { try { return execSync('git rev-parse --abbrev-ref HEAD', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() === 'beta'; } catch { return false; } })();
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
   '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.ico': 'image/x-icon',
@@ -34,7 +37,7 @@ const server = http.createServer(async (req, res) => {
     // Chỉ lộ địa chỉ LAN cho người đang truy cập trong mạng nội bộ
     const lan = isLocal(req.headers.host) ? lanAddresses().map(a => `http://${a}:${port}`) : [];
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    return res.end(JSON.stringify({ lan }));
+    return res.end(JSON.stringify({ lan, beta }));
   }
   if (vite) return vite.middlewares(req, res);
   let file;
