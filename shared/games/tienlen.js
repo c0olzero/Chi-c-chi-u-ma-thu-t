@@ -180,7 +180,7 @@ export function fromHands(variant, hands, { opts = {}, lead } = {}) {
     lead = hands.findIndex(h => h.includes(mustCard));
   }
   const s = {
-    variant, opts, n, hands, first, mustCard, turn: lead, trick: null, pile: [], passed: Array(n).fill(false),
+    variant, opts, n, hands, first, mustCard, turn: lead, trick: null, pile: [], discard: [], passed: Array(n).fill(false),
     played: Array(n).fill(false), finished: [], dq: [], cong: [], chop: null, deltas: Array(n).fill(0), notes: [],
     over: false, result: null, events: [], eventN: 0,
   };
@@ -290,6 +290,7 @@ function advance(s, from) {
   let lead = s.trick.seat;
   while (!inPlay(s, lead)) lead = (lead + 1) % s.n; // "hưởng sái"
   s.trick = null;
+  s.discard.push(...s.pile.flatMap(p => p.cards)); // hết vòng: úp cả vào chồng bài bỏ
   s.pile = [];
   s.passed.fill(false);
   s.turn = lead;
@@ -324,7 +325,7 @@ function finish(s, left) {
 function view(s, seat) {
   return {
     variant: s.variant, opts: s.opts, n: s.n, seat, hand: seat >= 0 ? s.hands[seat] : [], counts: s.hands.map(h => h.length),
-    turn: s.over ? -1 : s.turn, trick: s.trick, pile: s.pile, passed: s.passed, finished: s.finished, cong: s.cong, dq: s.dq,
+    turn: s.over ? -1 : s.turn, trick: s.trick, pile: s.pile, discard: s.discard, passed: s.passed, finished: s.finished, cong: s.cong, dq: s.dq,
     mustCard: s.mustCard, over: s.over, result: s.result, events: s.events, hands: s.over ? s.hands : null,
   };
 }

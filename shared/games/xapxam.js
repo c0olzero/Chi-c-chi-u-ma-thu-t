@@ -66,28 +66,35 @@ const ODDS = [
 /** Điểm thưởng thêm: sám chi cuối, cù lũ chi giữa, tứ quý, thùng phá sảnh. */
 const BONUS = (i, cat) => (i === 2 ? (cat === 3 ? 2 : 0) : i === 1 ? ({ 6: 1, 7: 7, 8: 9 }[cat] ?? 0) : ({ 7: 3, 8: 4 }[cat] ?? 0));
 
-/** Tự xếp bài: duyệt hết các cách chia 5-5-3 và chọn cách có kỳ vọng cao nhất. */
-export function autoArrange(hand) {
+/**
+ * Các cách xếp không lủng đáng cân nhắc, cách có kỳ vọng cao nhất đứng đầu.
+ * Duyệt hết các cách chia 5-5-3; mỗi kiểu (loại bài của ba chi) giữ cách tốt nhất,
+ * bỏ cách thua một cách khác ở mọi chi.
+ */
+export function arrangements(hand) {
   const h = sortHand(hand), idx = h.map((_, i) => i), B = 15 ** 5;
   const ev = (ids, i) => {
     const e = evaluate(ids.map(x => h[x])), f = (e.v - e.cat * B) / B, o = ODDS[i];
-    return { v: e.v, w: o[e.cat] + (o[e.cat + 1] - o[e.cat]) * f + BONUS(i, e.cat) * 0.9 };
+    return { v: e.v, cat: e.cat, w: o[e.cat] + (o[e.cat + 1] - o[e.cat]) * f + BONUS(i, e.cat) * 0.9 };
   };
   const mask = ids => ids.reduce((m, x) => m | (1 << x), 0);
   const fives = combos(idx, 5).map(ids => ({ ids, m: mask(ids), a: ev(ids, 0), b: ev(ids, 1) }));
   const threes = new Map(combos(idx, 3).map(ids => [mask(ids), { ids, c: ev(ids, 2) }]));
   fives.sort((x, y) => y.a.v - x.a.v);
-  let best = null, bs = -1;
+  const found = new Map();
   for (let i = 0; i < fives.length; i++) for (let j = i + 1; j < fives.length; j++) {
     const x = fives[i], y = fives[j];
     if (x.m & y.m) continue;
     const z = threes.get(8191 & ~(x.m | y.m));
     if (z.c.v > y.b.v) continue;
-    const sc = x.a.w + y.b.w + z.c.w;
-    if (sc > bs) { bs = sc; best = [x.ids, y.ids, z.ids]; }
+    const sc = x.a.w + y.b.w + z.c.w, key = x.a.cat * 100 + y.b.cat * 10 + z.c.cat, old = found.get(key);
+    if (!old || sc > old.sc) found.set(key, { sc, vs: [x.a.v, y.b.v, z.c.v], ids: [x.ids, y.ids, z.ids] });
   }
-  return best.map(ids => pretty(ids.map(x => h[x])));
+  const all = [...found.values()].sort((a, b) => b.sc - a.sc);
+  return all.filter(a => !all.some(b => b.sc > a.sc && b.vs.every((v, i) => v >= a.vs[i]))).map(a => a.ids.map(ids => pretty(ids.map(x => h[x]))));
 }
+/** Tự xếp bài: cách có kỳ vọng cao nhất. */
+export const autoArrange = hand => arrangements(hand)[0];
 /** Xếp lá trong chi cho dễ nhìn: bộ trước, lẻ sau. */
 export const pretty = chi => {
   const n = c => chi.filter(x => rank(x) === rank(c)).length;

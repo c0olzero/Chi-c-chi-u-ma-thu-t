@@ -1,12 +1,12 @@
 // Cách bày bàn và nút bấm cho từng trò. Mỗi mục:
 //   select   'multi' | 'single' | 'swap' | 'flip' | 'none'  – cách chạm vào bài trên tay
-//   sorts    [{ label, fn(hand, v) }]                      – các kiểu xếp bài
+//   sorts    [{ label, fn(hand, v) | ways(hand, v) }]      – các kiểu xếp bài; ways trả về nhiều cách bày của cùng một kiểu
 //   items(t) → danh sách lá cho sân khấu;  status(t) → dòng trạng thái;  actions(t) → nút bấm;  seat(t, i) → chú thích ghế
 //   drop(t, lá[]) → thao tác khi kéo bài ra giữa bàn, hoặc câu báo lỗi;  take(t, lá) → kéo lá trên bàn về tay
-//   muck(t) → { cards, trump, at } chồng bài bỏ mở ra xem được, at là chỗ đặt trên bàn
+//   muck(t) → { cards, trump, at, word, ranks } chồng bài bỏ, at là chỗ đặt trên bàn; chỉ chơi đơn mới mở ra xem được (t.canMuck)
 //   table(t, tên vùng) → thao tác khi bấm vào vùng có `tap` trên bàn, hoặc câu báo lỗi
 //   tag(t, lá) → nhãn gắn trên lá;  focus(t) → lá đang được soi (rê chuột), đổi thì vẽ lại
-import { label, rank, suit, SUIT_NAMES, SUIT_CHARS } from '@shared/cards.js';
+import { label, rank, suit, without, SUIT_NAMES, SUIT_CHARS } from '@shared/cards.js';
 import * as TL from '@shared/games/tienlen.js';
 import * as TA from '@shared/games/tala.js';
 import * as TN from '@shared/games/tan.js';
@@ -21,6 +21,10 @@ import { fmt } from '../dom.js';
 import { at, angle, row, otherHand, myHand, deckStack, others, turnText, jitter } from './layout.js';
 
 const COMBO = { don: 'Lá lẻ', doi: 'Đôi', ba: 'Sám cô', sanh: 'Sảnh', tuquy: 'Tứ quý', doithong: 'đôi thông' };
+
+/** Chỗ đặt chồng bài bỏ úp trên bàn. */
+const MUCK = { x: 5, z: -0.7 };
+const muckStack = (t, count) => deckStack(Math.min(count, 24), MUCK.x, MUCK.z, 'muck', 0.28).map(c => (t.canMuck ? { ...c, tap: 'muck' } : c));
 
 // ───────── Tiến lên ─────────
 const placeTitle = tag => (tag === 'Ba' ? 'Hạng ba' : tag);
@@ -42,12 +46,15 @@ const scoreFinale = t => {
 const tienLen = {
   finale: rankFinale,
   select: 'multi',
+  // Xem được cả những lá còn nằm giữa bàn, xếp từ 3 tới 2 như thứ tự trong trò
+  muck: t => ({ cards: [...t.v.discard, ...t.v.pile.flatMap(p => p.cards)], at: MUCK, word: 'đánh', ranks: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1, 2] }),
   sorts: [
     { label: 'Theo số', fn: h => TL.sortHand(h) },
     { label: 'Theo chất', fn: h => [...h].sort((a, b) => suit(a) - suit(b) || TL.strength(a) - TL.strength(b)) },
   ],
   items(t) {
     const { v } = t, out = others(t).flatMap(i => otherHand(t, i));
+    out.push(...muckStack(t, v.discard.length));
     const pile = v.pile.slice(-4), off = v.pile.length - pile.length;
     pile.forEach((p, k) => {
       const id = off + k, last = k === pile.length - 1;
@@ -120,6 +127,26 @@ const turnBtn = t => {
   };
 };
 const sameRank = m => rank(m[0]) === rank(m[1]);
+const eatenIn = (h, v) => v.eaten[v.seat]?.filter(c => h.includes(c)) || [];
+/** Mọi cách xếp phỏm của tay bài, ít rác nhất đứng đầu. */
+const meldWays = (h, v) => {
+  const eaten = eatenIn(h, v), ways = TA.layouts(h, eaten);
+  const all = ways.length ? ways : TA.layouts(h);
+  return all.length ? all.sort((a, b) => a.rac - b.rac) : [{ melds: [], dead: h }];
+};
+/** Rác: để các cạ đứng cạnh nhau. */
+const caOrder = dead => {
+  const left = TA.sortHand(dead), out = [];
+  while (left.length) {
+    const c = left.shift();
+    out.push(c);
+    const k = left.findIndex(x => rank(x) === rank(c) || (suit(x) === suit(c) && Math.abs(rank(x) - rank(c)) <= 2));
+    if (k > 0) left.unshift(...left.splice(k, 1));
+  }
+  return out;
+};
+/** Xếp theo số hoặc chất nhưng phỏm của cây ăn luôn đứng liền nhau ở bên trái. */
+const keepEaten = order => (h, v) => TA.eatenWays(h, eatenIn(h, v)).map(ms => [...ms.flat(), ...order(without(h, ms.flat()))]);
 const taLa = {
   tag: (t, c) => (myEaten(t.v).includes(c) ? 'Cây ăn' : ''),
   focus: t => (t.visible && !t.v.over ? [t.hovered, ...t.sel].find(c => myEaten(t.v).includes(c)) : undefined),
@@ -152,22 +179,10 @@ const taLa = {
   table: (t, name) => (name === 'deck' ? (t.v.turn === t.v.seat && t.v.phase === 'draw' ? { type: 'draw' } : null) : taLa.take(t, t.v.last?.card)),
   select: 'single',
   sorts: [
-    {
-      label: 'Theo phỏm', fn(h, v) {
-        const a = TA.arrange(h, v.eaten[v.seat]?.filter(c => h.includes(c)) || []) || TA.arrange(h);
-        // Rác: để các cạ đứng cạnh nhau
-        const left = TA.sortHand(a.dead), out = [];
-        while (left.length) {
-          const c = left.shift();
-          out.push(c);
-          const k = left.findIndex(x => rank(x) === rank(c) || (suit(x) === suit(c) && Math.abs(rank(x) - rank(c)) <= 2));
-          if (k > 0) left.unshift(...left.splice(k, 1));
-        }
-        return [...a.melds.flat(), ...out];
-      },
-    },
-    { label: 'Theo số', fn: h => TA.sortHand(h) },
-    { label: 'Theo chất', fn: h => [...h].sort((a, b) => suit(a) - suit(b) || rank(a) - rank(b)) },
+    { label: 'Phỏm bên trái', ways: (h, v) => meldWays(h, v).map(w => Object.assign([...w.melds.flat(), ...caOrder(w.dead)], { key: w.key })) },
+    { label: 'Phỏm bên phải', ways: (h, v) => meldWays(h, v).map(w => Object.assign([...caOrder(w.dead), ...w.melds.flat()], { key: w.key })) },
+    { label: 'Theo số', ways: keepEaten(TA.sortHand) },
+    { label: 'Theo chất', ways: keepEaten(h => [...h].sort((a, b) => suit(a) - suit(b) || rank(a) - rank(b))) },
   ],
   items(t) {
     const { v } = t, out = deckStack(v.deckCount, -0.65, -0.75), eaten = myEaten(v), focus = focusMelds(t), melds = focus.length ? focus : (t.visible && layNow(t)?.melds) || [], lit = melds.flat();
@@ -216,7 +231,7 @@ const taLa = {
     if (v.turn !== v.seat) return [];
     const u = v.canU && { label: 'Ù!', primary: true, run: () => t.act({ type: 'u' }) };
     if (v.phase === 'draw') return [
-      { label: 'Ăn', key: 'E', primary: v.canEat, disabled: !v.canEat, run: () => t.act({ type: 'eat' }) },
+      { label: 'Ăn', key: 'E', tone: 'gold', primary: v.canEat, disabled: !v.canEat, run: () => t.act({ type: 'eat' }) },
       { label: 'Bốc', key: 'B', primary: !v.canEat, run: () => t.act({ type: 'draw' }) },
     ];
     if (v.phase === 'ha') return u ? [u] : [turnBtn(t), { label: 'Hạ phỏm', key: 'Enter', primary: true, run: () => t.act(layAct(t)) }];
@@ -224,9 +239,9 @@ const taLa = {
     return [
       turnBtn(t),
       laid && layNow(t) && { label: 'Hạ thêm phỏm', run: () => t.act(layAct(t)) },
-      laid && sendable(t).length > 0 && { label: 'Gửi bài', key: 'G', run: () => t.act({ type: 'gui', card: sendable(t).includes(c) ? c : sendable(t)[0] }) },
+      laid && sendable(t).length > 0 && { label: 'Gửi bài', key: 'G', tone: 'gold', run: () => t.act({ type: 'gui', card: sendable(t).includes(c) ? c : sendable(t)[0] }) },
       { label: 'Gợi ý', icon: 'bulb', run: () => t.hint() },
-      { label: 'Đánh', key: 'Enter', primary: !u, disabled: c == null || !!TA.discardError(v.hand, v.eaten[v.seat], c), run: () => t.act({ type: 'discard', card: c }) },
+      { label: 'Đánh', key: 'Enter', tone: 'red', primary: !u, disabled: c == null || !!TA.discardError(v.hand, v.eaten[v.seat], c), run: () => t.act({ type: 'discard', card: c }) },
       u,
     ];
   },
@@ -237,7 +252,6 @@ const taLa = {
 const sendable = ({ v }) => (v.laid.includes(v.seat) && !v.mom.includes(v.seat) ? v.hand.filter(c => TA.sendTargets(v.melds, c).length) : []);
 
 // ───────── Tấn ─────────
-const MUCK = { x: 5, z: -0.7 };
 const tan = {
   finale: rankFinale,
   muck: t => ({ cards: t.v.discard, trump: t.v.trumpSuit, at: MUCK }),
@@ -260,7 +274,7 @@ const tan = {
     const dx = -4.7, dz = -0.7;
     if (v.deckCount) out.push({ card: v.trump, face: true, zone: 'trump', x: dx + 0.75, z: dz, y: 0, yaw: Math.PI / 2, s: 1.2 });
     out.push(...deckStack(Math.max(0, v.deckCount - 1), dx, dz).map(c => ({ ...c, y: c.y + 0.02 })));
-    out.push(...deckStack(Math.min(v.discard.length, 24), MUCK.x, MUCK.z, 'muck', 0.28).map(c => ({ ...c, tap: 'muck' })));
+    out.push(...muckStack(t, v.discard.length));
     const m = v.table.length, cols = m <= 4 ? m : Math.ceil(m / 2), rows = Math.ceil(m / Math.max(1, cols)), s = m <= 4 ? 1.35 : 1.12;
     v.table.forEach((p, k) => {
       const r = Math.floor(k / cols), inRow = r === rows - 1 ? m - r * cols : cols;
@@ -540,7 +554,9 @@ const xapXam = {
     if (v.ready[v.seat]) return 'Đã xếp xong. Chờ mọi người…';
     if (!t.visible) return 'Chạm hai lá để đổi chỗ';
     if (v.white) return `Bạn có ${v.white.name}: tới trắng, cứ bấm Xong!`;
-    return XX.isFoul(XX.splitChi(t.order)) ? 'Binh lủng! Chi dưới phải mạnh hơn chi trên' : 'Chạm hai lá để đổi chỗ, hoặc kéo thả';
+    if (XX.isFoul(XX.splitChi(t.order))) return 'Binh lủng! Chi dưới phải mạnh hơn chi trên';
+    const ways = binhWays(v.hand), k = ways.findIndex(w => w.join() === t.order.join());
+    return k >= 0 && ways.length > 1 ? `Cách ${k + 1}/${ways.length}. Bấm Tự xếp để xem cách khác` : 'Chạm hai lá để đổi chỗ, hoặc kéo thả';
   },
   /** Tên từng chi, hiện cạnh hàng bài. */
   rows(t) {
@@ -553,13 +569,21 @@ const xapXam = {
     if (v.ready[v.seat]) return [{ label: 'Xếp lại', run: () => t.act({ type: 'edit' }) }];
     const foul = t.visible && !v.white && XX.isFoul(XX.splitChi(t.order));
     return [
-      { label: 'Tự xếp', icon: 'bulb', run: () => { t.setOrder(XX.autoArrange(v.hand).flat()); } },
+      { label: 'Tự xếp', icon: 'bulb', run: () => { const ways = binhWays(v.hand); t.setOrder(ways[(ways.findIndex(w => w.join() === t.order.join()) + 1) % ways.length]); } },
       { label: foul ? 'Xong (binh lủng)' : 'Xong', key: 'Enter', primary: !foul, run: () => t.act({ type: 'submit', cards: t.order }) },
     ];
   },
   seat: (t, i) => (t.v.over ? '' : t.v.ready[i] ? 'Xếp xong' : 'Đang xếp'),
   overDelay: 5200,
 };
+
+/** Các cách xếp không lủng của tay bài, tốt nhất trước; nhớ lại vì mỗi lần tính phải duyệt hết các cách chia. */
+let binhMemo = { key: '', ways: [] };
+function binhWays(hand) {
+  const key = hand.join();
+  if (binhMemo.key !== key) binhMemo = { key, ways: XX.arrangements(hand).map(a => a.flat()) };
+  return binhMemo.ways;
+}
 
 // ───────── Cá ngựa ─────────
 /** Chỗ để cốc trên chiếu: mình, bên phải, đối diện, bên trái. */

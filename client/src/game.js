@@ -26,6 +26,7 @@ export class GameView {
     this.plates = new Map();
     this.seen = 0;
     this.sortMode = 0;
+    this.sortWay = 0;
     this.crowd = stage.actors = new Crowd(stage);
     this.build();
     stage.handlers = {
@@ -117,7 +118,14 @@ export class GameView {
   get visible() { return !settings.cover || this.revealing || this.v.over || !!this.p.faceUp; }
   rel(seat) { const b = Math.max(0, this.v.seat); return (seat - b + this.v.n) % this.v.n; }
   name(seat) { return seat === this.v.seat ? 'bạn' : this.view.players[seat].name; }
-  sort(hand) { const s = this.p.sorts[this.sortMode % (this.p.sorts.length || 1)]; return s ? s.fn(hand, this.v) : [...hand]; }
+  /** Các cách bày của một kiểu xếp: thường chỉ một, Tá lả có thêm các cách xoay phỏm. */
+  sortWays(s, hand) { return s.ways ? s.ways(hand, this.v) : [s.fn(hand, this.v)]; }
+  sort(hand) {
+    const s = this.p.sorts[this.sortMode % (this.p.sorts.length || 1)];
+    if (!s) return [...hand];
+    const ways = this.sortWays(s, hand);
+    return ways[Math.min(this.sortWay, ways.length - 1)];
+  }
 
   update(view) {
     const first = !this.view || this.view.round !== view.round, wasOver = this.view?.g.over;
@@ -129,7 +137,7 @@ export class GameView {
     if (think !== this.think) { this.think = think; this.thinkAt = performance.now(); }
     if (first) {
       this.sel.clear(); this.peek.clear(); this.hovered = null;
-      this.sortMode = 0;
+      this.sortMode = 0; this.sortWay = 0;
       this.layKey = null;
       this.seen = 0;
       this.closeResult();
@@ -293,7 +301,7 @@ export class GameView {
     }
     if (e.type !== 'keydown' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || document.body.classList.contains('panel-open')) return;
     const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
-    if (k === 'R' && this.p.muck && !this.v.over) return this.openMuck();
+    if (k === 'R' && this.p.muck && this.canMuck && !this.v.over) return this.openMuck();
     if (k === 'L') return this.openLog();
     if (k === 'C') return set({ cover: !settings.cover });
     if (k === 'V') return set({ view: this.pov ? 'top' : 'pov' });
@@ -347,17 +355,26 @@ export class GameView {
   }
 
   resort() {
-    const n = this.p.sorts.length;
-    const same = JSON.stringify(this.sort(this.v.hand)) === JSON.stringify(this.order);
-    if (same) this.sortMode = (this.sortMode + 1) % n;
-    this.order = this.sort(this.v.hand);
+    // Bài đang đúng kiểu hiện tại thì sang cách bày kế tiếp (hết cách thì sang kiểu sau), bỏ qua cách trông y hệt
+    const now = this.order.join(), all = [];
+    this.p.sorts.forEach((s, m) => this.sortWays(s, this.v.hand).forEach((o, w) => all.push({ m, w, o })));
+    let next = this.sort(this.v.hand);
+    if (next.join() === now) {
+      const at = all.findIndex(x => x.m === this.sortMode % this.p.sorts.length && x.o.join() === now);
+      for (let k = 1; k <= all.length; k++) {
+        const x = all[(at + k) % all.length];
+        if (x.o.join() !== now) { this.sortMode = x.m; this.sortWay = x.w; next = x.o; break; }
+      }
+    }
+    if (next.key != null) this.layKey = next.key; // phỏm đang gom cũng là cách sẽ hạ
+    this.order = [...next];
     sound('draw');
     this.refresh();
   }
 
   refresh() {
     const { v, p, view } = this;
-    this.stage.exit = p === PRESENTERS.tan ? { x: 5, z: -0.7 } : null;
+    this.stage.exit = p.muck?.(this)?.at ?? null; // lá rời bàn bay về chồng bài bỏ
     this.crowd.sync(view, i => this.rel(i), settings.avatar);
     this.stage.setItems(this.pov ? this.crowd.hold(p.items(this)) : p.items(this));
     this.stage.setPlaque(p.plaque?.(this));
@@ -379,10 +396,10 @@ export class GameView {
     this.warnText = warn ? warn.text : null;
     this.warnEl.hidden = !warn;
     const acts = v.over ? (this.aside ? [{ label: 'Xem kết quả', primary: true, run: () => this.setAside(false) }] : []) : p.actions(this).filter(Boolean);
-    const sig = acts.map(a => [a.label, a.key, a.primary, a.disabled, a.round].join()).join('|');
+    const sig = acts.map(a => [a.label, a.key, a.primary, a.disabled, a.round, a.tone].join()).join('|');
     if (sig !== this.actSig) {
       this.actSig = sig;
-      this.actionsEl.replaceChildren(...acts.map((a, i) => h(`button${a.primary ? '.primary' : ''}${a.chip ? `.chip.chip-${a.chip}` : a.round ? '.num' : ''}`, { disabled: a.disabled, onclick: () => this.acts[i].run() }, a.icon && icon(a.icon), a.label, a.key && h('kbd', a.key === 'Escape' ? 'Esc' : a.key))));
+      this.actionsEl.replaceChildren(...acts.map((a, i) => h(`button${a.primary ? '.primary' : ''}${a.tone ? `.tone-${a.tone}` : ''}${a.chip ? `.chip.chip-${a.chip}` : a.round ? '.num' : ''}`, { disabled: a.disabled, onclick: () => this.acts[i].run() }, a.icon && icon(a.icon), a.label, a.key && h('kbd', a.key === 'Escape' ? 'Esc' : a.key))));
     }
     this.acts = acts;
     this.root.classList.toggle('busy', acts.length > 3 && (!acts[0].round || !!acts[0].chip)); // nhiều nút: màn hẹp thì nâng lên khỏi ảnh nhân vật
@@ -404,8 +421,10 @@ export class GameView {
   }
 
   // ───────── Xem chồng bài bỏ ─────────
+  /** Chỉ chơi đơn mới được lật chồng bài bỏ ra xem; chơi mạng thì phải tự nhớ bài. */
+  get canMuck() { return !this.link.isNet; }
   openMuck() {
-    if (!this.p.muck || this.v.over || !this.muckEl.hidden) return;
+    if (!this.p.muck || !this.canMuck || this.v.over || !this.muckEl.hidden) return;
     this.muckFrom = document.activeElement;
     this.muckEl.hidden = false;
     this.drawMuck();
@@ -418,24 +437,24 @@ export class GameView {
     if (this.muckFrom?.isConnected) this.muckFrom.focus({ preventScroll: true });
   }
   drawMuck() {
-    const m = !this.v.over && this.p.muck?.(this);
+    const m = !this.v.over && this.canMuck && this.p.muck?.(this), word = m?.word || 'bỏ';
     this.muckBtn.hidden = !m;
     if (!m) return this.closeMuck();
-    this.muckBtn.replaceChildren(icon('eye'), h('span', 'Bài đã bỏ'), h('b', String(m.cards.length)));
-    this.muckBtn.setAttribute('aria-label', `Xem bài đã bỏ, ${m.cards.length} lá`);
+    this.muckBtn.replaceChildren(icon('eye'), h('span', `Bài đã ${word}`), h('b', String(m.cards.length)));
+    this.muckBtn.setAttribute('aria-label', `Xem bài đã ${word}, ${m.cards.length} lá`);
     if (this.muckEl.hidden) return;
     const sig = m.cards.join();
     if (this.muckEl.firstChild && this.muckSig === sig + m.trump) return;
     this.muckSig = sig + m.trump;
     const gone = new Set(m.cards), focus = this.muckEl.contains(document.activeElement);
     // Chất chủ lên đầu; trong mỗi chất xếp từ 2 tới Át, lá chưa bỏ để ô trống
-    const suits = [m.trump, ...[0, 1, 2, 3].filter(s => s !== m.trump)], ranks = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1];
+    const suits = [m.trump, ...[0, 1, 2, 3].filter(s => s !== m.trump)].filter(s => s != null), ranks = m.ranks || [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1];
     const close = h('button.round', { title: 'Đóng', 'aria-label': 'Đóng', onclick: () => this.closeMuck() }, icon('close'));
-    this.muckEl.replaceChildren(h('section', { role: 'dialog', 'aria-label': 'Bài đã bỏ' },
-      h('header', h('h2', 'Bài đã bỏ'), h('p', m.cards.length ? `${m.cards.length} lá. Ô mờ là lá chưa bỏ` : 'Chưa có lá nào bị bỏ'), close),
+    this.muckEl.replaceChildren(h('section', { role: 'dialog', 'aria-label': `Bài đã ${word}` },
+      h('header', h('h2', `Bài đã ${word}`), h('p', m.cards.length ? `${m.cards.length} lá. Ô mờ là lá chưa ${word}` : `Chưa có lá nào bị ${word}`), close),
       suits.map(s => h(`div.muck-row${s >= 2 ? '.red' : ''}`,
         h('span.muck-suit', SUIT_CHARS[s], s === m.trump && h('small', 'Chủ')),
-        h('ul', { 'aria-label': `Chất ${SUIT_NAMES[s]}` }, ranks.map(r => h(`li${gone.has(make(r, s)) ? '.gone' : ''}`, { 'aria-label': `${rankChar(r)} ${SUIT_NAMES[s]}${gone.has(make(r, s)) ? ', đã bỏ' : ', chưa bỏ'}` }, rankChar(r), h('i', SUIT_CHARS[s]))))))));
+        h('ul', { 'aria-label': `Chất ${SUIT_NAMES[s]}` }, ranks.map(r => h(`li${gone.has(make(r, s)) ? '.gone' : ''}`, { 'aria-label': `${rankChar(r)} ${SUIT_NAMES[s]}${gone.has(make(r, s)) ? `, đã ${word}` : `, chưa ${word}`}` }, rankChar(r), h('i', SUIT_CHARS[s]))))))));
     if (focus) close.focus({ preventScroll: true });
   }
 
@@ -545,7 +564,7 @@ export class GameView {
     const c = this.stage.project(0, 0, -0.7);
     this.zoneEl.style.left = `${c.x}px`;
     this.zoneEl.style.top = `${c.y}px`;
-    const spot = this.p.muck?.(this)?.at;
+    const spot = this.canMuck && this.p.muck?.(this)?.at;
     if (spot) {
       const p = this.stage.project(spot.x, 0, spot.z + 1.15);
       this.muckBtn.style.left = `${p.x}px`;

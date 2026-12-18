@@ -92,6 +92,22 @@ export function layouts(hand, eaten = [], table = []) {
   }).sort((a, b) => a.points - b.points || a.rac - b.rac || a.dead.length - b.dead.length || (a.key < b.key ? -1 : 1));
 }
 
+/**
+ * Các cách ghép phỏm cho những cây đã ăn, cách ít rác nhất đứng đầu. Mỗi cách là danh sách phỏm có cây ăn.
+ * Bỏ cách nằm trọn trong cách khác (4-5-6 khi đã có 3-4-5-6).
+ */
+export function eatenWays(hand, eaten = []) {
+  if (!eaten.length) return [[]];
+  const seen = new Map();
+  for (const w of layouts(hand, eaten).sort((a, b) => a.rac - b.rac)) {
+    const ms = w.melds.filter(m => m.some(c => eaten.includes(c))), key = ms.map(m => m.join()).sort().join('|');
+    if (!seen.has(key)) seen.set(key, ms);
+  }
+  const all = [...seen.values()], flat = all.map(ms => ms.flat());
+  const out = all.filter((ms, i) => !flat.some((f, j) => j !== i && f.length > flat[i].length && flat[i].every(c => f.includes(c))));
+  return out.length ? out : [[]];
+}
+
 /** Mọi phỏm (dài nhất có thể) ghép được với một lá đã ăn mà không phá phỏm của lá ăn khác. */
 export function meldsWith(hand, eaten, card) {
   const others = eaten.filter(c => c !== card && hand.includes(c));

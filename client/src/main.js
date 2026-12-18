@@ -128,9 +128,9 @@ function loadConfig(id) {
 }
 const saveConfig = c => set({ last: c.gameId, count: { ...settings.count, [c.gameId]: c.max }, rules: { ...settings.rules, [c.gameId]: c.options } });
 
-function nameField() {
+function nameField(big) {
   const save = e => { set({ name: e.target.value.trim().slice(0, 20) }); if (net.status === 'on') net.send('name', { name: settings.name }); };
-  return h('label.field', h('span', 'Tên của bạn'), h('input', { value: settings.name, maxLength: 20, placeholder: 'Khách', autocomplete: 'off', spellcheck: false, onchange: save, oninput: save }));
+  return h(`label.field${big ? '.name-big' : ''}`, h('span', 'Tên của bạn'), h('input', { value: settings.name, maxLength: 20, placeholder: 'Khách', autocomplete: 'off', spellcheck: false, onchange: save, oninput: save }));
 }
 
 // ───────── Các màn hình ─────────
@@ -154,19 +154,17 @@ SCREENS.single = args => {
   ];
 };
 
-let lan = [];
-SCREENS.online = args => {
-  if (!args.asked) { args.asked = true; fetch('/api/info').then(r => r.json()).then(d => { lan = d.lan; if (screen?.name === 'online') rerender(); }).catch(() => {}); }
+SCREENS.online = () => {
   const off = net.status !== 'on';
   return [
     header('Chơi mạng', () => { net.disconnect(); showcase(); show('home'); }),
-    h('div.body',
+    h('div.body.lobby',
+      h('button.hero', { 'aria-label': 'Sửa nhân vật', onclick: () => show('avatar', { back: 'online' }) }, heroCanvas(), h('small', icon('gear'), 'Bấm để sửa nhân vật')),
+      nameField(true),
       h('div.gates',
         h('button.gate', { disabled: off, onclick: () => show('create') }, 'Tạo xới', h('small', 'Chọn trò rồi chờ bạn bè vào')),
         h('button.gate', { disabled: off, onclick: () => show('find') }, 'Tìm xới', h('small', 'Xem các xới đang mở'))),
-      off && h('p.empty', { role: 'status' }, net.status === 'off' ? 'Mất kết nối. Đang thử lại…' : 'Đang kết nối…'),
-      h('div.online-info', nameField(),
-        lan.length > 0 && h('div.share', h('h3', 'Mời người cùng mạng'), h('p', 'Trên máy khác, mở trình duyệt và vào:'), lan.map(u => h('button.copy', { title: 'Sao chép', onclick: () => copy(u) }, u))))),
+      off && h('p.empty', { role: 'status' }, net.status === 'off' ? 'Mất kết nối. Đang thử lại…' : 'Đang kết nối…')),
   ];
 };
 
@@ -186,6 +184,8 @@ SCREENS.find = args => {
     h('footer', rooms.length || off ? h('button.primary.big', { disabled: off || !pick, onclick: () => join(pick.id) }, 'Vào xới') : h('button.primary.big', { onclick: () => show('create') }, 'Tạo xới')),
   ];
 };
+
+let lan = [];
 function copy(text) {
   const ok = () => toast('Đã sao chép địa chỉ');
   if (navigator.clipboard) return navigator.clipboard.writeText(text).then(ok, () => toast(text));
@@ -196,15 +196,17 @@ function copy(text) {
 }
 
 SCREENS.create = args => {
+  if (!args.asked) { args.asked = true; fetch('/api/info').then(r => r.json()).then(d => { lan = d.lan; if (screen?.name === 'create') rerender(); }).catch(() => {}); }
   const cfg = (args.cfg ||= { ...loadConfig(settings.last), name: '', bots: true });
   if (!args.shown) { args.shown = true; showcase(getGame(cfg.gameId)); }
   return [
     header('Tạo xới', () => show('online')),
-    h('div.body', gameForm(cfg, rerender, { extra: [
-      toggle('Cho máy ngồi vào chỗ trống', cfg.bots, v => { cfg.bots = v; rerender(); }),
-      h('label.field', h('span', 'Tên xới'), h('input', { value: cfg.name, maxLength: 32, placeholder: `Xới của ${settings.name || 'Khách'}`, autocomplete: 'off', oninput: e => { cfg.name = e.target.value; } })),
-    ] })),
-    h('footer', h('button.primary.big', { disabled: net.status !== 'on', onclick: () => { saveConfig(cfg); net.send('create', cfg); } }, 'Vào xới')),
+    h('div.body', gameForm(cfg, rerender, { extra: toggle('Cho máy ngồi vào chỗ trống', cfg.bots, v => { cfg.bots = v; rerender(); }) }),
+      // Dưới phần luật: tên xới bên trái, cách mời người cùng mạng bên phải
+      h('div.setup',
+        h('label.field.room-name', h('span', 'Tên xới'), h('input', { value: cfg.name, maxLength: 32, placeholder: `Xới của ${settings.name || 'Khách'}`, autocomplete: 'off', oninput: e => { cfg.name = e.target.value; } })),
+        lan.length > 0 && h('div.share', h('h3', 'Mời người cùng mạng'), h('p', 'Trên máy khác, mở trình duyệt và vào:'), h('div', lan.map(u => h('button.copy', { title: 'Sao chép', onclick: () => copy(u) }, u)))))),
+    h('footer', h('button.primary.big', { disabled: net.status !== 'on', onclick: () => { saveConfig(cfg); net.send('create', cfg); } }, 'Tạo xới')),
   ];
 };
 
@@ -257,17 +259,38 @@ function mirrorCanvas() {
   mirror.avatar.setLook(settings.avatar);
   return mirror.canvas;
 }
+// Nhân vật lớn ở màn Chơi mạng: cũng sống động, thỉnh thoảng làm một điệu bộ
+let hero = null;
+function heroCanvas() {
+  if (!hero) {
+    const canvas = h('canvas', { width: 640, height: 640, 'aria-hidden': 'true' });
+    hero = { canvas, avatar: new Avatar(settings.avatar), opts: { view: 'full', yaw: 0.2, zoom: 1.3 } };
+    stage.studio.live.add(hero);
+    let last = performance.now(), next = last + 1500;
+    const tick = now => {
+      requestAnimationFrame(tick);
+      if (canvas.isConnected) {
+        hero.avatar.update(Math.min(0.05, (now - last) / 1000));
+        if (now > next) { next = now + 5000 + Math.random() * 4000; hero.avatar.play(['laugh', 'smirk', 'mock', 'surprise'][Math.floor(Math.random() * 4)], { weight: 9 }); }
+      }
+      last = now;
+    };
+    requestAnimationFrame(tick);
+  }
+  hero.avatar.setLook(settings.avatar);
+  return hero.canvas;
+}
 
 SCREENS.avatar = args => {
   const look = settings.avatar, group = PARTS.find(g => g.group === args.tab) || PARTS[0];
   const pick = patch => { set({ avatar: { ...look, ...patch } }); sound('select'); rerender(); };
   const shot = { top: { view: 'full', yaw: 0.25, zoom: 1.35 }, hair: { yaw: 0.5 } };
   return [
-    header('Nhân vật', () => show('options')),
+    header('Nhân vật', () => show(args.back || 'options')),
     h('div.mirror', mirrorCanvas(),
       h('button.primary', { onclick: () => { set({ avatar: randomAvatar() }); sound('draw'); rerender(); } }, icon('dice'), 'Ngẫu nhiên'),
       h('div.tries', { role: 'group', 'aria-label': 'Xem thử cảm xúc' }, EMOTIONS.map(e => h('button', { onclick: () => mirror.avatar.play(e.id, { weight: 9 }) }, e.name)))),
-    h('div.tabs', { role: 'tablist' }, PARTS.map(g => h('button', { role: 'tab', 'aria-selected': String(g === group), onclick: () => show('avatar', { tab: g.group }) }, g.group))),
+    h('div.tabs', { role: 'tablist' }, PARTS.map(g => h('button', { role: 'tab', 'aria-selected': String(g === group), onclick: () => show('avatar', { tab: g.group, back: args.back }) }, g.group))),
     h('div.body', group.parts.map(p => (p.type === 'color'
       ? h('fieldset.inks', h('legend', p.label), h('div', p.list.map((c, i) => h('button', { type: 'button', 'aria-label': `${p.label} ${i + 1}`, 'aria-pressed': String(look[p.id] === i), style: { '--c': c }, onclick: () => pick({ [p.id]: i }) }))))
       : h('fieldset.looks', h('legend', p.label), h('div', p.list.map(x => h('button', { type: 'button', 'aria-pressed': String(look[p.id] === x.id), onclick: () => pick({ [p.id]: x.id }) },
@@ -345,6 +368,7 @@ net.on('state', view => {
     canNext: () => net.room?.hostId === net.id,
     leave: () => net.send('leave'),
     stop: () => net.send('stop'),
+    isNet: true,
   });
   game.update(view);
 });

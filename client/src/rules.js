@@ -278,7 +278,7 @@ export const GENERAL = `
 <li>Chạm vào lá để chọn, chạm lần nữa để bỏ chọn. Kéo một lá sang ngang để sắp xếp lại bài trên tay.</li>
 <li>Kéo lá bài ra giữa bàn để đánh. Ở Tiến lên, chọn nhiều lá rồi kéo một lá trong đó thì cả bộ đi theo. Ở Ba cây, kéo ra giữa là mở bài.</li>
 <li>Tá lả: kéo lá vừa đánh trên bàn về tay để ăn. Cây ăn có khung vàng; rê chuột (hoặc chạm) vào nó để xem các phỏm ghép được.</li>
-<li>Tấn: bấm vào chồng bài bỏ trên bàn, hoặc nút <b>Bài đã bỏ</b>, để xem những lá đã ra khỏi ván.</li>
+<li>Tiến lên và Tấn, khi chơi đơn: bấm vào chồng bài úp trên bàn, hoặc nút <b>Bài đã đánh</b> / <b>Bài đã bỏ</b>, để xem những lá đã ra. Chơi mạng thì không xem lại được.</li>
 <li>Nút <b>Xếp bài</b> đổi qua lại giữa các kiểu sắp xếp. Nút <b>Gợi ý</b> chọn giúp một nước đi.</li>
 </ul>
 <h3>Che bài</h3>
@@ -301,7 +301,7 @@ export const GENERAL = `
 <tr><td><kbd>C</kbd></td><td>Bật hoặc tắt che bài</td></tr>
 <tr><td><kbd>Enter</kbd></td><td>Đánh, đỡ, tấn, xong</td></tr>
 <tr><td><kbd>X</kbd></td><td>Bỏ lượt, thôi, ôm bài</td></tr>
-<tr><td><kbd>R</kbd></td><td>Xem bài đã bỏ (Tấn)</td></tr>
+<tr><td><kbd>R</kbd></td><td>Xem bài đã đánh, đã bỏ (Tiến lên, Tấn; chỉ khi chơi đơn)</td></tr>
 <tr><td><kbd>E</kbd> / <kbd>B</kbd> / <kbd>G</kbd></td><td>Ăn / bốc / gửi (Tá lả)</td></tr></tbody></table>
 <h3>Chơi mạng</h3>
 <ul>

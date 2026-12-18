@@ -148,6 +148,11 @@ test('Tá lả: xếp phỏm, ăn, ù, gửi', () => {
   assert.deepEqual(phom('7♠ 7♦ 7♥ 7♣ 2♣'), [4]);
   assert.deepEqual(phom('7♠ 7♦ 7♥ 5♠ 6♠ 5♦ 5♥', '7♠ 5♦'), [3]); // 5♠ phải giữ cho phỏm 5♦ đã ăn
   assert.ok(TA.discardError(parse('4♠ 4♦ 4♥ 9♣'), parse('4♥'), parse('4♠')[0]));
+  // Xếp bài: phỏm của cây ăn có mấy cách ghép
+  const ways = (hand, eaten) => TA.eatenWays(parse(hand), parse(eaten)).map(ms => ms.map(m => m.length).join('+')).sort();
+  assert.deepEqual(ways('7♠ 7♦ 7♥ 5♠ 6♠ 8♠ K♣', '7♠'), ['3', '4']);
+  assert.deepEqual(ways('7♠ 7♦ 7♥ 2♣ K♣', '7♠'), ['3']);
+  assert.deepEqual(ways('7♠ 7♦ 7♥ 2♣ K♣', ''), ['']);
   assert.deepEqual(TA.sendTargets([{ cards: parse('4♠ 4♦ 4♥') }, { cards: parse('5♣ 6♣ 7♣') }], parse('4♣')[0]), [0, 1]);
   const hands = ['4♠ 4♦ 4♥ 5♥ 6♥ 7♥ K♠ K♦ K♣ 9♦', 'A♠ 2♠ 8♠ 9♠ J♦ Q♦ 3♣ 5♣ 10♥'].map(parse);
   const s = TA.fromDeal(hands, fullDeck().filter(c => !hands.flat().includes(c)), 0);
@@ -508,6 +513,10 @@ test('Binh xập xám: chấm chi, tới trắng, tự xếp', () => {
     for (const h of XX.xapXam.create(4, { rng, opts: {} }).hands) { const a = XX.autoArrange(h); assert.ok(!XX.isFoul(a)); assert.equal(new Set(a.flat()).size, 13); }
   }
   assert.ok((Date.now() - t0) / 40 < 250, 'tự xếp quá chậm: ' + (Date.now() - t0) / 40 + 'ms');
+  const all = XX.arrangements(parse('A♠ A♦ K♥ K♣ Q♠ Q♦ J♥ 10♣ 9♠ 5♦ 5♥ 3♣ 2♠'));
+  assert.ok(all.length > 1);
+  assert.equal(new Set(all.map(a => a.flat().join())).size, all.length);
+  for (const a of all) { assert.ok(!XX.isFoul(a)); assert.equal(new Set(a.flat()).size, 13); }
 });
 
 // Cá ngựa: 0 ô xuất quân, 1–56 đường đua, 57–62 bậc

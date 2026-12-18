@@ -98,7 +98,25 @@ kbd { font: 600 .6875rem/1 "Be Vietnam Pro", sans-serif; padding: .25em .45em; b
 .gate small { display: block; font-size: 1rem; font-weight: 400; margin-top: .35rem; }
 .gate:hover:not(:disabled) { background: var(--vang); color: var(--muc); }
 .gate:disabled { background: #2d1a17; color: #b79c8f; }
-.online-info { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; margin-top: .5rem; }
+/* Chơi mạng: nhân vật lớn ở giữa, tên bên dưới, rồi hai cửa */
+.lobby { align-items: center; justify-content: safe center; }
+.lobby > * { flex: none; }
+.hero { display: grid; justify-items: center; gap: .6rem; }
+.hero canvas { display: block; width: clamp(9rem, 42vh - 6rem, 19rem); aspect-ratio: 1; border-radius: 50%; background: #cfe3ea; border: 6px solid var(--trung); box-shadow: 0 10px 24px rgb(0 0 0 / .5); transition: transform .3s var(--out), border-color .15s; }
+.hero:hover canvas, .hero:focus-visible canvas { transform: scale(1.03); border-color: var(--vang); }
+.hero small { display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .8rem; border-radius: 2rem; background: #241310; font-size: .9375rem; font-weight: 600; }
+.hero .icon { width: 1.1em; height: 1.1em; }
+.name-big { width: min(26rem, 100%); text-align: center; }
+#panel.center .name-big input { padding: .8rem 1rem; font-size: 1.75rem; font-weight: 700; text-align: center; border-radius: 12px; }
+.lobby .gates { width: min(44rem, 100%); margin-top: 0; }
+.lobby .gate { min-height: clamp(5.5rem, 15vh, 8.5rem); padding: 1rem; font-size: clamp(1.625rem, 3.4vw, 2.5rem); }
+/* Tạo xới: tên xới lớn bên trái, giới thiệu và luật bên phải */
+.setup { display: grid; grid-template-columns: minmax(15rem, 26rem) 1fr; gap: 1.25rem 2.5rem; align-items: start; }
+.setup .share h3 { font-weight: 600; font-size: 1rem; margin-bottom: .5rem; }
+.setup .share p { color: var(--trung-mo); margin-bottom: .6rem; }
+.setup .share div { display: flex; flex-wrap: wrap; gap: .6rem; }
+#panel.center .room-name input { padding: .85rem 1rem; font-size: 1.5rem; font-weight: 700; border-radius: 12px; }
+
 
 .primary { background: var(--vang); color: var(--muc); font-weight: 700; border-radius: 8px; transition: background .15s, transform .15s; }
 .primary:hover:not(:disabled) { background: #f7cd72; }
@@ -356,7 +374,7 @@ input[type=range]::-moz-range-thumb { width: 1.375rem; height: 1.375rem; border:
   #panel header, #panel footer { padding-inline: 1.25rem; } #panel .body { padding-inline: 1.25rem; }
   .tiles { grid-template-columns: repeat(3, 1fr); gap: .6rem; } .tile { padding: .7rem .4rem; } .tile b { font-size: .9375rem; } .tile img { width: 5.5rem; }
   .at-find .tiles { grid-template-columns: repeat(2, 1fr); }
-  .online-info { grid-template-columns: 1fr; }
+  .setup { grid-template-columns: 1fr; } .lobby .gates { grid-template-columns: 1fr 1fr; } .lobby .gate small { display: none; }
   .members li { min-width: 7.5rem; } .chosen { flex-direction: column; text-align: center; gap: .75rem; } .chosen img { width: 7rem; }
   .ended .corner { display: none; }
   .game-title { font-size: .8125rem; }
@@ -526,3 +544,81 @@ input[type=range]::-moz-range-thumb { width: 1.375rem; height: 1.375rem; border:
 .center .primary.big { font-size: 1.875rem; line-height: 1.3; padding-block: .75rem; }
 .center .seg button { font-size: 1rem; padding-inline: .6rem; word-spacing: .04em; }
 @media (min-width: 901px) { .rules-row { column-gap: 1.6rem; } .at-single .tile b, .at-create .tile b { font-size: clamp(1rem, min(2.8vh, 1.75vw), 1.375rem); } }
+
+/* ───────── Nút nổi 3D: mặt nút có ánh sáng từ trên, cạnh dày bên dưới, bấm thì lún xuống ───────── */
+.menu button, .tile, .primary, .round, .seg button[aria-pressed=true], .actions button:not(.chip), .corner button:not(.switch), .result-actions button, .muck-btn, .copy, .tries button {
+  --f1: #fffaf0; --f2: #ead9bb; --side: #9c8263; --hi: rgb(255 255 255 / .9); --d: 5px;
+  background: linear-gradient(var(--f1), var(--f2));
+  box-shadow: inset 0 1px 0 var(--hi), inset 0 -2px 0 rgb(0 0 0 / .1), 0 var(--d) 0 var(--side), 0 calc(var(--d) + 5px) 12px rgb(20 5 2 / .45);
+  transition: transform .09s ease-out, box-shadow .09s ease-out, filter .15s;
+}
+.menu button:hover, .tile:hover:not(:disabled), .primary:hover:not(:disabled), .round:hover:not(:disabled), .actions button:not(.chip):hover:not(:disabled), .corner button:not(.switch):hover, .result-actions button:hover, .muck-btn:hover, .copy:hover, .tries button:hover {
+  background: linear-gradient(var(--f1), var(--f2)); filter: brightness(1.08);
+}
+.menu button:active, .tile:active:not(:disabled), .primary:active:not(:disabled), .round:active:not(:disabled), .actions button:not(.chip):active:not(:disabled), .corner button:not(.switch):active, .result-actions button:active, .muck-btn:active, .copy:active, .tries button:active {
+  transform: translateY(calc(var(--d) - 1px));
+  box-shadow: inset 0 1px 0 var(--hi), inset 0 -2px 0 rgb(0 0 0 / .1), 0 1px 0 var(--side), 0 3px 5px rgb(20 5 2 / .45);
+}
+/* Sơn mài: menu, ô chọn trò, nút tròn */
+.menu button, .tile, .round, .muck-btn, .copy, .tries button, .center .round, .center .copy { --f1: #8a2c25; --f2: #5a1613; --side: #260706; --hi: rgb(255 214 140 / .38); color: var(--trung); }
+.menu button { --d: 7px; border-radius: 14px; text-shadow: 0 2px 0 rgb(0 0 0 / .35); }
+.menu { gap: .95rem; padding-bottom: 7px; }
+.menu button:hover, .menu button:focus-visible { --f1: #fbd98a; --f2: #e2aa3a; --side: #8a5f14; --hi: rgb(255 255 255 / .7); color: var(--muc); text-shadow: 0 1px 0 rgb(255 255 255 / .4); background: linear-gradient(var(--f1), var(--f2)); filter: none; }
+/* Vàng quỳ: nút chính ở menu và bảng kết quả */
+.primary, .result-actions .primary { --f1: #fbd98a; --f2: #e2aa3a; --side: #8a5f14; --hi: rgb(255 255 255 / .7); color: var(--muc); }
+.primary.big, .center .primary.big { --d: 7px; text-shadow: 0 1px 0 rgb(255 255 255 / .4); }
+/* Son đỏ: nước đi chính trên bàn */
+.actions button.primary:not(.chip), .actions button.tone-red:not(.chip) { --f1: #ea5a3d; --f2: #b82a18; --side: #6a130b; --hi: rgb(255 220 200 / .55); color: #fff8ea; text-shadow: 0 1px 0 rgb(0 0 0 / .3); }
+.actions button.primary:hover:not(:disabled) { background: linear-gradient(var(--f1), var(--f2)); }
+/* Ăn: vàng quỳ, để khác hẳn nút Đánh màu son */
+.actions button.tone-gold:not(.chip) { --f1: #fbd98a; --f2: #e2aa3a; --side: #8a5f14; --hi: rgb(255 255 255 / .7); color: var(--muc); text-shadow: 0 1px 0 rgb(255 255 255 / .4); }
+.actions button.tone-gold:hover:not(:disabled) { background: linear-gradient(var(--f1), var(--f2)); }
+/* Không bấm được: nằm bẹp xuống */
+.actions button:not(.chip):disabled, .actions button.primary:not(.chip):disabled, .actions button[class*=tone-]:not(.chip):disabled, #panel .primary:disabled, #panel.center .primary:disabled, .tile:disabled, .round:disabled {
+  --f1: #b9a48f; --f2: #a8937e; --side: #6f5c4c; --hi: rgb(255 255 255 / .25); color: #54382c; transform: translateY(3px);
+  box-shadow: inset 0 1px 0 var(--hi), 0 2px 0 var(--side), 0 4px 6px rgb(20 5 2 / .35); filter: none;
+}
+.tile:disabled { --f1: #3a211d; --f2: #2d1a17; --side: #170b09; --hi: rgb(255 255 255 / .06); color: #b79c8f; }
+#panel .primary:disabled, #panel.center .primary:disabled { --f1: #5a4843; --f2: #4a3a36; --side: #2a1f1c; color: var(--trung-mo); }
+/* Ô chọn trò: thẻ sơn mài dày, viền chỉ vàng; ô đang chọn là thẻ vàng đã bấm xuống */
+.tile { --d: 9px; border-radius: 16px; margin-bottom: 9px; }
+.tile::before { content: ""; position: absolute; inset: 5px; border-radius: 11px; border: 1px solid rgb(237 187 82 / .28); pointer-events: none; }
+.tile { position: relative; }
+.tile img { filter: drop-shadow(0 6px 5px rgb(0 0 0 / .45)); }
+.tile:hover:not(:disabled) { transform: translateY(-3px); box-shadow: inset 0 1px 0 var(--hi), inset 0 -2px 0 rgb(0 0 0 / .1), 0 var(--d) 0 var(--side), 0 calc(var(--d) + 10px) 18px rgb(20 5 2 / .5); }
+.tile[aria-checked=true], .tile[aria-checked=true]:hover { --f1: #fbd98a; --f2: #e2aa3a; --side: #8a5f14; --hi: rgb(255 255 255 / .7); color: var(--muc); background: linear-gradient(var(--f1), var(--f2)); transform: translateY(5px); filter: none;
+  box-shadow: inset 0 1px 0 var(--hi), inset 0 -2px 0 rgb(0 0 0 / .1), 0 4px 0 var(--side), 0 7px 10px rgb(20 5 2 / .5); }
+.tile[aria-checked=true]::before { border-color: rgb(90 22 19 / .3); }
+/* Nút tròn: núm sơn mài */
+.round, .center .round { --d: 4px; background: radial-gradient(circle at 50% 28%, var(--f1), var(--f2) 72%); }
+.round:hover:not(:disabled), .center .round:hover { background: radial-gradient(circle at 50% 28%, var(--f1), var(--f2) 72%); }
+#hud .round[aria-pressed=true] { --f1: #fbd98a; --f2: #e2aa3a; --side: #8a5f14; color: var(--muc); transform: translateY(3px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .7), 0 1px 0 var(--side), 0 3px 5px rgb(20 5 2 / .45); }
+.muck-btn { --d: 4px; } .muck-btn:active { transform: translate(-50%, 3px); }
+.copy, .tries button { --d: 3px; }
+/* Dãy lựa chọn: máng lõm, lựa chọn đang bật là phím nổi */
+.seg > div, .center .seg > div { background: #1c0d0b; box-shadow: inset 0 3px 6px rgb(0 0 0 / .6), inset 0 -1px 0 rgb(255 255 255 / .07); padding: 5px 5px 8px; border-radius: 10px; }
+.seg button[aria-pressed=true], .center .seg button[aria-pressed=true] { --d: 3px; background: linear-gradient(var(--f1), var(--f2)); }
+.seg button[aria-pressed=true]:active { transform: translateY(2px); }
+/* Công tắc: rãnh lõm, núm tròn nổi */
+.track, .center .track, .corner .track { box-shadow: inset 0 2px 4px rgb(0 0 0 / .55), inset 0 -1px 0 rgb(255 255 255 / .1); }
+.track::after { background: radial-gradient(circle at 50% 25%, #fffaf0, #d9c19f 75%); box-shadow: 0 2px 0 #8d755a, 0 3px 5px rgb(0 0 0 / .5); inset: 2px auto 4px 3px; }
+.switch[aria-checked=true] .track::after { background: radial-gradient(circle at 50% 25%, #fffaf0, #e9d6b4 75%); }
+.corner .switch { box-shadow: inset 0 1px 0 rgb(255 214 140 / .25), 0 4px 0 #1f0605, 0 8px 10px rgb(20 5 2 / .4); background: linear-gradient(#58140f, #3c0d0c); }
+/* Nút trên bàn */
+.actions button:not(.chip), .corner button:not(.switch) { border-radius: 10px; }
+.actions { padding-bottom: 5px; }
+.finale .result-actions button { --d: 7px; }
+/* Phỉnh: dày hơn, có ánh sáng trên mặt */
+.actions button.chip { box-shadow: inset 0 2px 1px rgb(255 255 255 / .45), inset 0 -3px 2px rgb(0 0 0 / .25), 0 3px 0 color-mix(in srgb, var(--p) 80%, #fff), 0 7px 0 color-mix(in srgb, var(--p) 55%, #000), 0 12px 14px rgb(20 5 2 / .5); }
+.actions button.chip:active { transform: translateY(5px); box-shadow: inset 0 2px 1px rgb(255 255 255 / .45), inset 0 -3px 2px rgb(0 0 0 / .25), 0 2px 0 color-mix(in srgb, var(--p) 55%, #000), 0 4px 6px rgb(20 5 2 / .5); }
+/* Hai cửa ở màn Chơi mạng và thẻ nhân vật: cũng là phiến sơn mài nổi */
+.gate, .me-card { --f1: #8a2c25; --f2: #5a1613; --side: #260706; --hi: rgb(255 214 140 / .38); --d: 8px; color: var(--trung); background: linear-gradient(var(--f1), var(--f2));
+  box-shadow: inset 0 1px 0 var(--hi), inset 0 -2px 0 rgb(0 0 0 / .1), 0 var(--d) 0 var(--side), 0 calc(var(--d) + 5px) 12px rgb(20 5 2 / .45); transition: transform .09s ease-out, box-shadow .09s ease-out; }
+.me-card { --d: 4px; }
+.me-card:hover { background: linear-gradient(var(--f1), var(--f2)); filter: brightness(1.08); }
+.gate:hover:not(:disabled) { --f1: #fbd98a; --f2: #e2aa3a; --side: #8a5f14; --hi: rgb(255 255 255 / .7); color: var(--muc); background: linear-gradient(var(--f1), var(--f2)); }
+.gate:active:not(:disabled), .me-card:active { transform: translateY(calc(var(--d) - 1px)); box-shadow: inset 0 1px 0 var(--hi), 0 1px 0 var(--side), 0 3px 5px rgb(20 5 2 / .45); }
+.gate:disabled { --f1: #3a211d; --f2: #2d1a17; --side: #170b09; --hi: rgb(255 255 255 / .06); color: #b79c8f; transform: translateY(4px); box-shadow: inset 0 1px 0 var(--hi), 0 3px 0 var(--side), 0 5px 8px rgb(20 5 2 / .35); }
+.gates { padding-bottom: 8px; }
+/* Tạo xới còn phải chừa chỗ cho tên xới và cách mời: màn thấp thì xếp tám trò thành một hàng */
+@media (min-width: 1101px) and (max-height: 960px) { .at-create .tiles { grid-template-columns: repeat(8, 1fr); gap: .7rem; margin-top: 0; } .at-create .tile { padding: 1rem .5rem .9rem; border-radius: 14px; } .at-create .tile img { width: min(100%, 6.5rem); } .at-create .tile b { font-size: 1.0625rem; } }
